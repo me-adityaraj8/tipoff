@@ -1,0 +1,18 @@
+# The page, for free, on https://render.com. The README says how to set it up.
+# It sleeps when nobody looks. The checks go on without it, see .github/workflows/checks.yml
+services:
+  - type: web
+    name: tipoff
+    runtime: docker
+    plan: free
+    region: singapore
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: PORT
+        value: 8321
+      - key: TIPOFF_HOST
+        value: 0.0.0.0
+      - key: TIPOFF_DATABASE_URL
+        sync: false
+      - key: TIPOFF_PASSWORD # at least 12 characters
+        sync: false

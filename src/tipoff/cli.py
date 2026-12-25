@@ -109,7 +109,7 @@ def run(settings: Settings, what: str) -> None:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit())  # stop as tidily as after Ctrl+C
     if what == "once":
         tipoff.background.run_once()
-        tipoff.store.note_worker("schedule", back_in_minutes=120)
+        tipoff.store.note_worker("schedule", back_in_minutes=300)  # they can start late
         tipoff.store.close()
         return
     if what != "page":

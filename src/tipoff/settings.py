@@ -1,5 +1,6 @@
 """Settings, read from the .env file. Everything has a default, so Tipoff runs without one."""
 
+import os
 import re
 from typing import Self
 
@@ -39,7 +40,8 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"  # only this computer can reach it. compose.yaml sets another one, see there
     page_host: str = "127.0.0.1"  # where the checks find the practice shop. In compose.yaml it's "page"
 
-    address: str | None = None  # where the page is on the internet, such as https://tipoff.example.com
+    # Where the page is on the internet, such as https://tipoff.example.com. Render says so by itself.
+    address: str | None = Field(default_factory=lambda: os.environ.get("RENDER_EXTERNAL_URL"))
     password: SecretStr | None = None
 
     @model_validator(mode="after")

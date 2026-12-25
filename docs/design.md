@@ -86,7 +86,7 @@ A deal can also be taken back. If a later look finds a problem, its card says so
 | Postgres is also the job queue | No extra service to run, and a check and its alert are saved together | Slower than a dedicated queue | Checks run more than 5 minutes late with 10 workers |
 | Every chat message starts a fresh agent run, which is told what was said before | Nothing is hidden: you can print exactly what the agent knew. Shop data never piles up in the chat, which Shopify's rules ask for | It may search again for something it just found | Answers often depend on details of an earlier search |
 | Our own agent loop, not a hosted one | Everything stays in one database, and you can explain every line | We handle retries and limits ourselves | Agents need to run for more than 5 minutes |
-| Shopify's catalog finds small shops; big shops are read directly | Free, no key, and there's a trustworthy price to compare with | Each big shop's list of pages has to be loaded once a day, and can change its form | More than 2 of the 7 big shops can't be read |
+| Shopify's catalog finds small shops; big shops are read directly | Free, no key, and there's a trustworthy price to compare with | Each big shop's list of pages has to be loaded every three days, and can change its form | More than 2 of the 7 big shops can't be read |
 | The page and the checks are separate programs that share the database | Checks go on when the page is closed, restarted or broken | Two containers to look at when something is wrong | A host only runs one, then `tipoff all` does both |
 | One password and a signed cookie, only when it's online | No accounts to store, and a new password signs everyone out | It's for one person | A second person wants to use it |
 | SerpApi finds flights, hotels and events in Google's results | One free key covers all three | One more company to depend on, and 250 searches a month | You watch more than 8 trips at once |
@@ -95,6 +95,7 @@ A deal can also be taken back. If a later look finds a problem, its card says so
 | All four kinds share one table of watches | The queue, alerts, chat and page work for each of them, with no copies | Some columns stay empty, such as the route of a phone | A fifth kind needs columns that no other kind uses |
 | The page looks deals from Shopify's catalog up again when you open it | You see today's price, or that it's sold out, not what was true hours ago | One more request, and no price while Shopify's search is down | Shopify allows keeping prices for longer |
 | Everything runs in containers that restart themselves | It starts with one command, and keeps going after a crash or a restart | A browser sign-in to Claude doesn't reach into a container, so it needs a key | It moves to a server |
+| On free hosting, GitHub starts one round of checks every two hours | Costs nothing, and the page may sleep | Checks can start late, and at most every two hours | You need checks every hour, then a worker that's always on |
 | A daily limit on AI spending | A bug can't run up your bill | Judging waits until tomorrow once it's reached | The limit is hit on more than 2 days a week |
 
 ## Rules that come with the data

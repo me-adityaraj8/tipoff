@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import psycopg
 import pytest
-from conftest import PATIENCE, described, linked, listing
+from conftest import PATIENCE, SERVER, TEST_DB, described, linked, listing
 
 from tipoff.models import Decision, Detail, NoSuchWatch, Problem
 
@@ -422,3 +422,15 @@ def test_recent_decisions_show_the_newest_first_with_reasons(store):
 
     assert [d["reason"] for d in store.recent_decisions(watch.id)] == ["It's a case.", "Wrong model."]
     assert len(store.recent_decisions(watch.id, limit=1)) == 1
+
+
+def test_a_database_that_paused_and_came_back_goes_unnoticed(store):
+    """Free databases pause when nobody asks them anything, and close every connection."""
+    store.add_watch(described())
+    with psycopg.connect(f"{SERVER}/{TEST_DB}") as outside:
+        outside.execute(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+            "WHERE datname = current_database() AND pid <> pg_backend_pid()"
+        )
+
+    assert len(store.overview()) == 1

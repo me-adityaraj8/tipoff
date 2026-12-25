@@ -62,7 +62,13 @@ class Store:
         except psycopg.OperationalError:
             raise Problem(NO_DATABASE) from None
         self.pool = ConnectionPool(
-            url, min_size=1, max_size=10, timeout=5, open=False, kwargs={"row_factory": dict_row}
+            url,
+            min_size=1,
+            max_size=10,
+            timeout=5,
+            open=False,
+            check=ConnectionPool.check_connection,  # free databases pause, which cuts the connections
+            kwargs={"row_factory": dict_row},
         )
         self.pool.open(wait=True)
 

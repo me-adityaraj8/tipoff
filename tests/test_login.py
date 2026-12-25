@@ -149,3 +149,14 @@ def test_a_public_address_needs_a_long_password(monkeypatch, tmp_path):
         monkeypatch.setenv("TIPOFF_ADDRESS", wrong)
         with pytest.raises(Problem, match="https://"):
             read_settings()
+
+
+def test_a_host_that_names_the_address_itself_needs_no_setting(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("RENDER_EXTERNAL_URL", "https://tipoff-x1.onrender.com")
+    with pytest.raises(Problem, match="TIPOFF_PASSWORD"):  # so it can't go online without one by mistake
+        read_settings()
+    monkeypatch.setenv("TIPOFF_PASSWORD", PASSWORD)
+    assert read_settings().address == "https://tipoff-x1.onrender.com"
+    monkeypatch.setenv("TIPOFF_ADDRESS", ADDRESS)
+    assert read_settings().address == ADDRESS

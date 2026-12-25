@@ -1,0 +1,31 @@
+name: Check prices
+
+# One round of checks, for when Tipoff runs on a host that sleeps. It needs the database's address:
+#   gh secret set TIPOFF_DATABASE_URL
+on:
+  schedule:
+    - cron: "23 */2 * * *" # not on the hour, when GitHub is busy
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: checks # one round at a time
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TIPOFF_DATABASE_URL: ${{ secrets.TIPOFF_DATABASE_URL }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      TIPOFF_SERPAPI_KEY: ${{ secrets.TIPOFF_SERPAPI_KEY }}
+      TIPOFF_TELEGRAM_TOKEN: ${{ secrets.TIPOFF_TELEGRAM_TOKEN }}
+      TIPOFF_TELEGRAM_CHAT_ID: ${{ secrets.TIPOFF_TELEGRAM_CHAT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+        if: env.TIPOFF_DATABASE_URL != ''
+      - uses: astral-sh/setup-uv@v7
+        if: env.TIPOFF_DATABASE_URL != ''
+      - run: uv run --locked --no-dev tipoff once
+        if: env.TIPOFF_DATABASE_URL != ''

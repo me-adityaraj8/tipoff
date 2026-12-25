@@ -44,8 +44,11 @@ function notice(words) {
 function whatIsWrong() {
   const active = state.watches.some((watch) => watch.status === "active");
   const late = Math.round(state.minutes_late);
-  if (active && !state.workers.length && late >= 1) return "Nothing is checking prices right now. Start it with: docker compose up -d worker";
-  return late >= 15 && `Checks are ${late} minutes late.`;
+  if (active && !state.workers.length && late >= 1) {
+    return `Nothing is checking prices right now. ${state.login ? "Look at the worker, or at the scheduled checks." : "Start it with: docker compose up -d worker"}`;
+  }
+  const patience = state.workers.some(({ name }) => name === "schedule") ? 300 : 15; // minutes
+  return late >= patience && `Checks are ${late} minutes late.`;
 }
 
 // --- which view ----------------------------------------------------------------------

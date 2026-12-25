@@ -65,6 +65,26 @@ Tipoff is for one person, so it has one password. On a server or a host that run
 
 With an address but no password, it refuses to start. A host with one container can run both parts in it: `tipoff all`. One without a database next to it also needs `TIPOFF_DATABASE_URL`.
 
+#### For free
+
+The page runs on [Render](https://render.com), the database on [Neon](https://neon.com), and GitHub does the checks every two hours. Render's free plan sleeps after 15 quiet minutes, so the first visit takes about a minute. The checks don't need it.
+
+1. **Neon:** make a project, near Singapore if you can, and copy its connection string. It's a password, so don't share it.
+2. **GitHub:** save it for the scheduled checks. This asks for it without showing it:
+
+   ```bash
+   gh secret set TIPOFF_DATABASE_URL
+   ```
+
+3. **Render:** choose New, then Blueprint, and pick this repository. [render.yaml](render.yaml) has the rest. Paste the same connection string, and think of a password.
+4. **Start the first round** instead of waiting for it:
+
+   ```bash
+   gh workflow run checks.yml
+   ```
+
+Keys for the AI, SerpApi and Telegram go in both places: as secrets on GitHub, and under Environment on Render. In a public repository, GitHub stops the schedule after 60 days without a change.
+
 ### Work on the code
 
 You also need [uv](https://docs.astral.sh/uv/getting-started/installation/). This keeps the database in Docker and runs Tipoff straight from the code. If Tipoff is running in the background, stop it first with `docker compose stop page worker`.
