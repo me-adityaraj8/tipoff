@@ -40,7 +40,7 @@ jobs:
           set -e
           home=http://127.0.0.1:8321
           curl -fsS $home/ | grep -q page.js
-          curl -fsS $home/api/watches -H 'Content-Type: application/json' -d '{"title": "", "search_words": "",
+          curl -sS --fail-with-body $home/api/watches -H 'Content-Type: application/json' -d '{"title": "Lamp", "search_words": "Lamp",
             "link": "'$home'/practice/lamp", "target_price": 3000, "condition": "new", "details": [], "avoid": [],
             "sellers": "any", "wants": "", "channels": ["browser"], "check_every_hours": null}'
           for _ in $(seq 60); do

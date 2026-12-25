@@ -106,6 +106,7 @@ class Running:
             self.server = uvicorn.Server(uvicorn.Config(self.tipoff.web, log_config=None))
             self.thread = threading.Thread(target=self.server.run, args=([listener],))
             self.thread.start()
+            wait_for(lambda: self.server.started)
 
     def call(self, method: str, path: str, body=None):
         answer = httpx2.request(method, self.home + path, json=body, timeout=PATIENCE)
