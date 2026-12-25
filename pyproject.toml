@@ -1,0 +1,44 @@
+[project]
+name = "tipoff"
+version = "0.1.0"
+description = "A personal agent that watches prices and tells you only when a deal is real"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=2.25",
+    "fastapi>=0.168.4",
+    "httpx2>=2.18",
+    "psycopg[binary,pool]>=3.3.11",
+    "pydantic>=2.14",
+    "pydantic-settings>=2.16.4",
+    "uvicorn>=0.58.0",
+]
+
+[project.scripts]
+tipoff = "tipoff.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tipoff"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["evals"]
+addopts = "-q -n 4 --dist worksteal"
+filterwarnings = ["error::pytest.PytestUnhandledThreadExceptionWarning"]
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-xdist>=3.9.0",
+    "ruff>=0.17.8",
+]

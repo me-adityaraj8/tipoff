@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Tipoff</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/page.css">
+<script src="/static/theme.js"></script>
+<script type="module" src="/static/page.js"></script>
+</head>
+<body class="loading">
+
+<svg hidden>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4.5 20.75 19.5H3.25zM12 10.25v4M12 16.9v.1"/></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5.75 8.5h12.5l1 11H4.75zM9 11V7.25a3 3 0 0 1 6 0V11"/></symbol>
+  <symbol id="i-bed" viewBox="0 0 24 24"><path d="M3.75 18.5v-12M3.75 15.5h16.5v3M20.25 15.5v-2a3 3 0 0 0-3-3H10.5v5"/><circle cx="7.1" cy="11.6" r="1.4"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.25 16.5V11a5.75 5.75 0 0 1 11.5 0v5.5l1.5 1.25H4.75zM10.25 20.5h3.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.75 4.25 4.25L19 7.25"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 1.75"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m7.5 10 4.5 4.5 4.5-4.5"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="m4.75 19.25.75-3.75L15.75 5.25a1.75 1.75 0 0 1 2.5 0l.5.5a1.75 1.75 0 0 1 0 2.5L8.5 18.5z"/></symbol>
+  <symbol id="i-form" viewBox="0 0 24 24"><path d="M4.5 7.5h9M18 7.5h1.5M4.5 16.5H6M10.5 16.5h9"/><circle cx="15.75" cy="7.5" r="2.25"/><circle cx="8.25" cy="16.5" r="2.25"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13.75a3.75 3.75 0 0 0 5.5.25l3-3a3.85 3.85 0 0 0-5.5-5.5l-1.25 1.25M14 10.25a3.75 3.75 0 0 0-5.5-.25l-3 3A3.85 3.85 0 0 0 11 18.5l1.25-1.25"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path stroke-width="3" d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M7.5 16.5l9-9M9.25 7.5h7.25v7.25"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6.5v11M15 6.5v11"/></symbol>
+  <symbol id="i-picture" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="m4.5 16.5 4.5-4.25 3.5 3.25 2.75-2.25 4.25 3.75"/><path d="M15.25 9.25h.01"/></symbol>
+  <symbol id="i-plane" viewBox="0 0 24 24"><path transform="rotate(45 12 12)" d="M12 2.75c-.9 0-1.6 1-1.6 2.2v4.6l-7 4.3v2l7-2.1v3.9l-2.15 1.6v1.75L12 20l3.75 1v-1.75l-2.15-1.6v-3.9l7 2.1v-2l-7-4.3v-4.6c0-1.2-.7-2.2-1.6-2.2z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8.5 6v12l9.5-6z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.05-4.95L19 9.1M19 4.75V9.1h-4.35"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.25"/><path d="m15.75 15.75 3.75 3.75"/></symbol>
+  <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M4 9.25V6.75h16v2.5a2.75 2.75 0 0 0 0 5.5v2.5H4v-2.5a2.75 2.75 0 0 0 0-5.5zM14 7v2M14 11v2M14 15v2"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M12.6 4.25h6.15a1 1 0 0 1 1 1v6.15a2 2 0 0 1-.59 1.41l-6.35 6.35a2 2 0 0 1-2.83 0l-5.14-5.14a2 2 0 0 1 0-2.83l6.35-6.35a2 2 0 0 1 1.41-.59zM15.75 8.25h.01"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M3 12s3.25-6 9-6 9 6 9 6-3.25 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/></symbol>
+  <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="m6.5 6.5 11 11"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3.5 12.5h4l2.75-7 4 13 2.75-6h3.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5.5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5.5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-question" viewBox="0 0 24 24"><path d="M9 9.25a3 3 0 1 1 4.4 2.65c-.9.5-1.4 1-1.4 2.1M12 17.4v.1"/></symbol>
+  <symbol id="i-leave" viewBox="0 0 24 24"><path d="M10.5 4.75H6.25a1.5 1.5 0 0 0-1.5 1.5v11.5a1.5 1.5 0 0 0 1.5 1.5h4.25M15 8l4 4-4 4M19 12H9.75"/></symbol>
+  <symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.75"/><path d="M12 4.25v15.5M12 8l5.5-1.5M12 12h7.5M12 16l5.5 1.5"/></symbol>
+</svg>
+
+<a class="skip" href="#content">Skip to the content</a>
+
+<header class="side">
+  <a class="wordmark" href="#deals">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="8.5"/><path d="M6.5 10.5h7v6h7V19"/><circle cx="20.5" cy="23.75" r="2.5"/>
+    </svg>
+    Tipoff
+  </a>
+  <nav aria-label="Main">
+    <ul class="nav">
+      <li><a href="#deals" data-view="deals"><svg class="icon" aria-hidden="true"><use href="#i-tag"/></svg><span>Deals</span><span class="count" id="count-deals"></span></a></li>
+      <li><a href="#watches" data-view="watches"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg><span>Watches</span><span class="count" id="count-watches"></span></a></li>
+      <li><a href="#turned-down" data-view="turned-down"><svg class="icon" aria-hidden="true"><use href="#i-ban"/></svg><span>Turned down</span><span class="count" id="count-turned-down"></span></a></li>
+      <li><a href="#activity" data-view="activity"><svg class="icon" aria-hidden="true"><use href="#i-pulse"/></svg><span>Activity</span><span class="count" id="count-activity"></span></a></li>
+    </ul>
+  </nav>
+  <section class="side-watches" id="side-watches" aria-labelledby="side-title" hidden>
+    <h2 id="side-title">Watching</h2>
+    <ul id="side-list"></ul>
+  </section>
+  <div class="side-foot">
+    <p class="worker" id="worker" role="status"></p>
+    <p class="ai-use" id="ai-use" hidden></p>
+    <div class="side-tools">
+      <button class="button ghost small" id="ai-off" type="button" popovertarget="ai-off-why" hidden>AI off</button>
+      <button class="button ghost small" id="notify" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>Notify me</button>
+      <button class="button ghost small square" id="leave" type="button" aria-label="Sign out" title="Sign out" hidden><svg class="icon" aria-hidden="true"><use href="#i-leave"/></svg></button>
+      <button class="button ghost small square" id="theme" type="button" aria-label="Switch between light and dark"><svg class="icon" aria-hidden="true"><use href="#i-theme"/></svg></button>
+    </div>
+  </div>
+</header>
+<p class="menu note" id="ai-off-why" popover>
+  Tipoff works without AI: exact rules judge every listing. With it, an agent also reads the unclear ones, and you can chat.
+  “Turn on the AI” in the README shows how.
+</p>
+
+<main id="content" tabindex="-1">
+  <div class="notice" id="notice" role="alert" hidden><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><p id="notice-words"></p></div>
+
+  <section class="view home" data-view="deals">
+    <header class="intro">
+      <h1 id="headline" aria-live="polite">Tipoff</h1>
+      <p class="pulse" id="pulse"></p>
+    </header>
+    <form class="composer" id="composer">
+      <label for="words" class="hidden">Describe what you want, or paste a link</label>
+      <div class="writing">
+        <div class="tint" id="tint" aria-hidden="true"></div>
+        <textarea id="words" rows="1" maxlength="2000" required spellcheck="false" placeholder="iPhone 17 256GB, black, under ₹85,000"></textarea>
+      </div>
+      <div class="composer-row">
+        <ul class="understood" id="understood" aria-label="What I understood"></ul>
+        <button class="button ghost small" id="open-form" type="button"><svg class="icon" aria-hidden="true"><use href="#i-form"/></svg><span class="words">Fill in a form</span></button>
+        <button class="button main small" id="send">Look it up</button>
+      </div>
+    </form>
+    <ul class="examples" id="examples" aria-label="Examples"></ul>
+    <section class="conversation" id="conversation" aria-label="Chat" hidden>
+      <div class="transcript" id="transcript" role="log" aria-label="Conversation" tabindex="0"></div>
+      <button class="button ghost small" id="clear-chat" type="button">Clear chat</button>
+    </section>
+    <div id="deals"></div>
+  </section>
+
+  <section class="view" data-view="watches" hidden>
+    <header class="view-head"><h1>Watches</h1><a class="button main small" href="#new"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New watch</a></header>
+    <div id="watches"></div>
+  </section>
+
+  <section class="view" data-view="watch" hidden><div id="watch"></div></section>
+
+  <section class="view" data-view="turned-down" hidden>
+    <header class="view-head"><div><h1>Turned down</h1>
+      <p class="lead">Cheap enough for you, but something was wrong. Here’s what, so you can check my work.</p></div></header>
+    <div id="turned-down"></div>
+  </section>
+
+  <section class="view" data-view="activity" hidden>
+    <header class="view-head"><div><h1>Activity</h1>
+      <p class="lead">Every check, step by step.</p></div></header>
+    <div id="activity"></div>
+  </section>
+
+  <section class="view" data-view="new" hidden>
+    <header class="view-head"><div><h1 id="form-title">New watch</h1><p class="lead" id="form-lead"></p></div></header>
+    <div class="draft">
+      <form id="form">
+        <fieldset class="field" id="kinds"><legend class="hidden">Kind</legend><div class="choices"><label><input type="radio" name="kind" value="shopping" checked><svg class="icon" aria-hidden="true"><use href="#i-bag"/></svg>Product</label><label><input type="radio" name="kind" value="flight"><svg class="icon" aria-hidden="true"><use href="#i-plane"/></svg>Flight</label><label><input type="radio" name="kind" value="hotel"><svg class="icon" aria-hidden="true"><use href="#i-bed"/></svg>Hotel</label><label><input type="radio" name="kind" value="event"><svg class="icon" aria-hidden="true"><use href="#i-ticket"/></svg>Event</label></div></fieldset>
+        <p class="hint" id="needs-key" hidden></p>
+
+        <!-- data-for says which kinds a part belongs to. "link" is a product or an event with a pasted page. -->
+        <label class="field" data-for="shopping hotel event link"><span id="what-label">Product or link</span>
+          <input name="what" minlength="2" maxlength="2000" autocomplete="off">
+        </label>
+        <p class="hint" id="found" role="status" data-for="shopping hotel event link"></p>
+
+        <div class="pair" data-for="flight">
+          <label class="field">From<input name="origin" required maxlength="60" autocomplete="off" placeholder="Delhi"></label>
+          <label class="field">To<input name="lands" required maxlength="60" autocomplete="off" placeholder="Goa"></label>
+        </div>
+        <div class="pair" data-for="hotel event">
+          <label class="field"><span id="city-label">City</span><input name="city" maxlength="60" autocomplete="off"></label>
+          <label class="field" data-for="hotel">Adults<input name="guests" type="number" min="1" max="9" value="2" required inputmode="numeric"></label>
+        </div>
+        <div class="pair" data-for="flight hotel event">
+          <label class="field"><span id="starts-label">Day</span><input name="starts" type="date"></label>
+          <label class="field"><span id="ends-label">Way back</span><input name="ends" type="date"></label>
+        </div>
+        <div class="pair" data-for="flight">
+          <label class="field">Adults<input name="people" type="number" min="1" max="9" value="1" required inputmode="numeric"></label>
+          <div class="field ticks bottom"><label><input type="checkbox" name="nonstop">Non-stop only</label></div>
+        </div>
+
+        <div class="field" data-for="shopping"><label for="add-detail">Must be exactly</label>
+          <div class="tokens" id="details"><input id="add-detail" name="detail" maxlength="60" autocomplete="off" placeholder="256 GB, black, size 9"></div>
+        </div>
+        <div class="field" data-for="shopping"><label for="add-avoid">Must not say</label>
+          <div class="tokens" id="avoid"><input id="add-avoid" name="avoiding" maxlength="60" autocomplete="off" placeholder="a word that rules it out"></div>
+        </div>
+
+        <div class="field"><label for="price">Tell me at or below</label>
+          <div class="price-row"><span class="money"><span id="currency">₹</span>
+            <input id="price" name="price" type="number" min="1" step="any" inputmode="decimal"></span>
+            <span class="limits" id="limits"></span></div>
+          <p class="hint" id="price-hint" hidden></p>
+        </div>
+
+        <div class="pair" data-for="shopping link">
+          <fieldset class="field"><legend>Condition</legend><div class="choices">
+            <label><input type="radio" name="condition" value="new" checked>New</label>
+            <label><input type="radio" name="condition" value="any">Used is fine</label></div></fieldset>
+          <fieldset class="field" data-for="shopping"><legend>Sellers</legend><div class="choices">
+            <label><input type="radio" name="sellers" value="any" checked>Any shop</label>
+            <label><input type="radio" name="sellers" value="known">Big shops</label></div></fieldset>
+        </div>
+
+        <div class="pair">
+          <label class="field">Look every
+            <span class="select"><select name="hours">
+              <option value="1">Hour</option><option value="3">3 hours</option><option value="6">6 hours</option>
+              <option value="12">12 hours</option><option value="24">Day</option><option value="48">2 days</option>
+            </select><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></span>
+          </label>
+          <fieldset class="field"><legend>Tell me by</legend><div class="ticks">
+            <label><input type="checkbox" name="channel" value="browser" checked>This page</label>
+            <label><input type="checkbox" name="channel" value="telegram">Telegram</label>
+            <label><input type="checkbox" name="channel" value="email">Email</label></div>
+            <p class="hint" id="channel-hint" hidden>Telegram and email need a few lines in the <code>.env</code> file.</p>
+          </fieldset>
+        </div>
+        <label class="field" id="wants">Anything else?<input name="wants" maxlength="500" autocomplete="off"></label>
+
+        <p class="trouble" id="form-problem" role="alert" hidden></p>
+        <div class="form-foot"><button class="button main" id="save">Start watching</button>
+          <button class="button ghost" id="cancel" type="button">Cancel</button></div>
+      </form>
+      <aside class="now" id="now" aria-label="What it costs now" aria-live="polite"></aside>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,54 @@
+# Tipoff and its database. This starts everything, and it keeps running: docker compose up -d --wait
+name: tipoff
+
+x-tipoff: &tipoff
+  build: .
+  image: tipoff
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    TIPOFF_DATABASE_URL: postgresql://tipoff:tipoff@db:5432/tipoff
+    TIPOFF_PORT: ${TIPOFF_PORT:-8321}
+    TIPOFF_PAGE_HOST: page # the worker finds the practice shop there
+    TIPOFF_HOST: 0.0.0.0 # inside the container. "ports" decides who can reach it from outside
+  depends_on:
+    db:
+      condition: service_healthy
+  restart: unless-stopped # so it comes back when Docker does
+
+services:
+  page:
+    <<: *tipoff
+    command: page
+    ports:
+      - "127.0.0.1:${TIPOFF_PORT:-8321}:${TIPOFF_PORT:-8321}" # only this computer
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as web; web.urlopen('http://127.0.0.1:${TIPOFF_PORT:-8321}')"]
+      interval: 30s
+      start_period: 30s
+      start_interval: 1s
+
+  worker: # checks prices and sends alerts, whether or not anyone has the page open
+    <<: *tipoff
+    command: worker
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: tipoff
+      POSTGRES_PASSWORD: tipoff
+      POSTGRES_DB: tipoff
+    ports:
+      - "127.0.0.1:5434:5432" # only this computer
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tipoff -d tipoff"]
+      interval: 30s
+      start_period: 30s
+      start_interval: 1s
+    restart: unless-stopped
+
+volumes:
+  data:

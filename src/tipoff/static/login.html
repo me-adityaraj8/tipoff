@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Sign in to Tipoff</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/page.css">
+<script src="/static/theme.js"></script>
+<script src="/static/login.js" defer></script>
+</head>
+<body class="door">
+<main>
+  <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+    <rect width="32" height="32" rx="8.5"/><path d="M6.5 10.5h7v6h7V19"/><circle cx="20.5" cy="23.75" r="2.5"/>
+  </svg>
+  <h1>Sign in to Tipoff</h1>
+  <p class="lead">It’s been checking prices while you were away.</p>
+  <form id="login">
+    <input name="username" value="Tipoff" autocomplete="username" hidden readonly>
+    <label class="field">Password
+      <input name="password" type="password" required maxlength="200" autocomplete="current-password" autofocus aria-describedby="wrong">
+    </label>
+    <p class="trouble" id="wrong" role="alert"></p>
+    <button class="button main">Sign in</button>
+  </form>
+</main>
+</body>
+</html>

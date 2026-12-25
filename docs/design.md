@@ -1,0 +1,180 @@
+# Tipoff: design
+
+Tipoff is a personal agent that watches the prices of products, flights, hotels and events, and tells you only when a deal is real.
+You describe what you want, paste a link or fill in a form. It keeps checking while you're away.
+
+It's a college portfolio project. It should run on one laptop, stay cheap, and be small enough to explain in an interview.
+
+**In this version:** products, flights, hotels and events, for one person, priced in rupees.
+**Later:** Google Shopping and Amazon.in, through the same service that finds the flights.
+**Not planned:** accounts for several people, buying things for you, or RAG.
+
+## Why it needs an AI
+
+Comparing a price with a target is one line of code. The hard part is knowing whether the price means what it seems to.
+On 24 December 2026 I searched Shopify's catalog for "iPhone 17 Pro 256GB", asking for new phones under ₹1,00,000 that ship to India.
+The results included:
+
+- phones priced per monthly instalment, not in full
+- the wrong model, such as the iPhone 17 and 17e
+- a second-hand phone, even though the search asked for new ones
+
+A search for Sony WH-1000XM5 headphones returned listings at ₹500 and ₹900, also marked "new".
+A tracker that only compares prices would have sent an alert for those.
+
+Trips have traps of their own. The cheapest flight can take 15 hours when the others take 2, and a cheap hotel can have poor reviews.
+On one BookMyShow page, the cheapest ticket cost ₹100, but only for senior citizens.
+
+## How it works
+
+```
+   You: chat, paste a link, or fill in a form
+        │
+   ┌────▼─────────────┐
+   │ Web app          │  the chat agent turns your words into a "watch"
+   └────┬─────────────┘
+   ┌────▼─────────────┐
+   │ Postgres         │  watches, price history, decisions, alerts, chat
+   └────▲─────────────┘
+   ┌────┴─────────────┐
+   │ Worker           │  plain code: look up the price, compare, save
+   │   └─ Judge agent │  wakes only when something new is under your price
+   └────┬─────────────┘
+        │
+   Browser, Telegram, email
+```
+
+One check goes like this:
+
+1. A worker takes the watch that has waited longest and puts a five-minute lock on it.
+2. **Search.** Shopify's catalog and the big shops, at the same time. For a trip, one search.
+3. **Compare.** Plain code drops anything over your price, out of stock, second-hand when you asked for new, or already judged.
+4. **Verify.** Plain code checks the exact version, opens the shop's own page, looks up how old its web address is, and compares the price with other shops. Each check leaves a piece of evidence: yes, no, careful, or unknown. A "no" turns the listing down.
+5. **Judge.** Claude reads what's left, with the evidence. It can look further. If it approves a listing whose title looked wrong, the facts are checked once more.
+6. The decisions, the evidence, the alert and the time of the next check are saved together, or not at all.
+7. A sender delivers the alert to each channel and retries the ones that fail.
+
+Most checks stop at step 3, so the AI costs nothing.
+
+Without a key, simple rules do step 5. For trips they look at how long the flight takes, how guests rate the hotel, and whether the ticket site is a reseller.
+Once you turn on the AI, it also looks at what the rules had turned down.
+
+A deal can also be taken back. If a later look finds a problem, its card says so.
+
+## Who decides what
+
+| Code decides | Claude decides |
+|---|---|
+| Price, limit, currency, stock, dates | Whether a listing is really the item, when words alone don't settle it |
+| Whether a version fits: 256 GB isn't 128 GB | What a description means, such as "with exchange" |
+| When to check, and what you've already heard | What to warn you about |
+| Which address may be opened | What you meant in the chat |
+
+## Ways to build it
+
+| Way | Good | Bad |
+|---|---|---|
+| **The agent wakes on change (chosen)** | Cheap, repeatable, easy to test | Each source needs its own small piece of code |
+| An agent runs every check | Less code | About 120 AI runs a month for each watch, and each can go differently |
+| Add an agent that browses websites | Reaches more shops | Many shops block bots, and it breaks when pages change |
+
+## Main decisions
+
+| Decision | Solves | Worsens | Change it when |
+|---|---|---|---|
+| Code checks prices, AI judges them | Low cost, and the same input gives the same check | Two parts to understand instead of one | More than 1 in 10 real deals are missed by the price filter |
+| Postgres is also the job queue | No extra service to run, and a check and its alert are saved together | Slower than a dedicated queue | Checks run more than 5 minutes late with 10 workers |
+| Every chat message starts a fresh agent run, which is told what was said before | Nothing is hidden: you can print exactly what the agent knew. Shop data never piles up in the chat, which Shopify's rules ask for | It may search again for something it just found | Answers often depend on details of an earlier search |
+| Our own agent loop, not a hosted one | Everything stays in one database, and you can explain every line | We handle retries and limits ourselves | Agents need to run for more than 5 minutes |
+| Shopify's catalog finds small shops; big shops are read directly | Free, no key, and there's a trustworthy price to compare with | Each big shop's list of pages has to be loaded once a day, and can change its form | More than 2 of the 7 big shops can't be read |
+| The page and the checks are separate programs that share the database | Checks go on when the page is closed, restarted or broken | Two containers to look at when something is wrong | A host only runs one, then `tipoff all` does both |
+| One password and a signed cookie, only when it's online | No accounts to store, and a new password signs everyone out | It's for one person | A second person wants to use it |
+| SerpApi finds flights, hotels and events in Google's results | One free key covers all three | One more company to depend on, and 250 searches a month | You watch more than 8 trips at once |
+| A trip is checked once a day | The free searches last all month | You can miss a fare that's gone within hours | You pay for more searches |
+| Ticket prices come from the ticket page, not from Google | Google's event results have no prices. Pasted links work without a key | Up to four more pages to open in each check, and some can't be read | Fewer than half of the pages can be read |
+| All four kinds share one table of watches | The queue, alerts, chat and page work for each of them, with no copies | Some columns stay empty, such as the route of a phone | A fifth kind needs columns that no other kind uses |
+| The page looks deals from Shopify's catalog up again when you open it | You see today's price, or that it's sold out, not what was true hours ago | One more request, and no price while Shopify's search is down | Shopify allows keeping prices for longer |
+| Everything runs in containers that restart themselves | It starts with one command, and keeps going after a crash or a restart | A browser sign-in to Claude doesn't reach into a container, so it needs a key | It moves to a server |
+| A daily limit on AI spending | A bug can't run up your bill | Judging waits until tomorrow once it's reached | The limit is hit on more than 2 days a week |
+
+## Rules that come with the data
+
+Shopify lets apps keep catalog prices for 10 minutes and titles for 24 hours
+([usage guidelines](https://shopify.dev/docs/agents/catalog)). So for items found there, Tipoff:
+
+- keeps no price history
+- stores a one-way fingerprint of each listing and price, which is enough to avoid judging it twice
+- wipes the saved price after 10 minutes and the title after 24 hours
+- compares prices in percentages, and never saves what other shops ask
+- shows photos unchanged, next to their own listing only, and doesn't save them
+
+The rules also ban bulk collection. A few small searches a day for one shopper is how I read normal use.
+Ask Shopify before running this for many people.
+
+For big shops and links you paste, Tipoff reads the shop's own page, follows its `robots.txt`, and does keep a price history.
+It can't read every shop. Amazon, for example, doesn't publish prices in a form it can use.
+One shop's page said two different things: a price in its data for machines, and "discontinued" in its text for people. So even a shop's own page is a claim to check.
+
+Ticket pages are read the same way. District, BookMyShow and AllEvents publish their prices in that form.
+BookMyShow puts a bot check in front of some of its big shows. Tipoff doesn't try to get past it. The watch says that the page is blocked, and tries again later.
+
+For flights and hotels, I found nothing in [SerpApi's terms](https://serpapi.com/legal) against keeping prices, as of 25 December 2026. So flights and named hotels get a chart.
+Opening Tipoff's page never uses up a SerpApi search. A trip shows the price from its last check, and says when that was.
+
+## What the AI is allowed to do
+
+Listings are written by strangers, and some may try to trick the AI. So:
+
+- The judge can only read. It has no way to change a watch, send a message or spend money.
+- Code checks its answer. It can't approve something over your price, or change a price or a link.
+- The chat agent can start, change, pause and stop watches. Stopping keeps the watch, so a mistake can be undone.
+
+## When something breaks
+
+| What happens | What Tipoff does |
+|---|---|
+| The page is closed, or crashes | Nothing. The worker doesn't need it |
+| No worker is running | The page says that nothing is checking |
+| Someone guesses the password | After 10 wrong tries in a minute, everyone has to wait |
+| A worker crashes during a check | The lock runs out and another worker repeats the check |
+| A slow worker finishes after losing its lock | Its results are thrown away |
+| A shop or the AI is down | It waits longer after each failure, and the page shows what's wrong |
+| Shopify's search is down while you look at a deal | The deal stays, and says that today's price couldn't be checked |
+| The month's searches are used up | Trips wait, and the page says why. Products and pasted links carry on |
+| Google's results change their form | The check says it can't read them, so it never looks like "nothing found" |
+| The day of a flight, a hotel stay or an event passes | The watch stops by itself |
+| Telegram or email is down | That channel is retried without repeating the others |
+| The database stops | The page says how to start it, and checks carry on by themselves once it's back |
+| Tipoff itself crashes | Docker starts it again, and overdue checks run |
+| The computer restarts | The same, as long as Docker opens when you log in |
+| The laptop sleeps | Overdue checks run when it wakes |
+| The app crashes right after Telegram accepts a message | That message could be sent twice, because Telegram has no way to detect a repeat |
+
+## How it's measured
+
+`evals/listings.toml` has 36 made-up products: 13 real deals and 23 traps like the ones above. All of them are within the shopper's price.
+`uv run evals/score.py` judges them three ways, and counts the two kinds of mistake apart, because a wrong alert is annoying but a missed deal is invisible.
+
+| | Wrong alerts | Missed deals | Right |
+|---|---|---|---|
+| Comparing prices | 23 | 0 | 13 of 36 |
+| Simple rules | 8 | 0 | 28 of 36 |
+| The agent | not measured yet | | |
+
+The eight traps that fool the rules have to be read, not matched: a price that needs a trade-in, a size that's sold out, a "new" phone with 91% battery health.
+Checking the exact version, and comparing with other shops, took the rules from 24 right to 28, and from 3 missed deals to none. The rest needs reading.
+
+`evals/requests.toml` has 15 messages, each with the watches that should exist afterwards. Only the agent can do those.
+
+Flights, hotels and events aren't scored yet. Tests cover their rules, with answers in the form that SerpApi documents.
+
+The listings are invented because Shopify's rules limit using its data to test or improve AI. They were written together with the agent's instructions, so a good score shows that it handles the traps we know about, not every trap there is.
+
+## Weakest point
+
+The data. A source can close or change its rules, so each one sits behind the same small interface and can be swapped.
+
+Flights and hotels are the most exposed, because they depend on SerpApi alone. Google sued SerpApi for scraping its results. It [dropped the case](https://seroundtable.com/google-drops-lawsuit-against-serpapi-42792.html) on 17 December 2026, but may file it again.
+There's no free replacement that I know of. Amadeus had one, and [closed it](https://www.phocuswire.com/amadeus-shut-down-self-service-apis-portal-developers) in July 2026.
+
+Next would be Amazon.in and Google Shopping, which the same SerpApi key covers.

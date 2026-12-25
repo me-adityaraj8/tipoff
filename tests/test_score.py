@@ -1,0 +1,309 @@
+"""The scorer has to be right itself, or its numbers mean nothing. Nothing here asks the real Claude."""
+
+import json
+import os
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import psycopg
+import pytest
+import score
+from conftest import SERVER, TEST_DB, described
+from pretend_claude import PretendClaude, says, uses
+from score import Offer, Request, Shopper
+
+from tipoff.agent import Claude
+from tipoff.checks import sort_out
+from tipoff.judge import JudgeError
+from tipoff.models import Decision
+from tipoff.rules import RuleJudge
+from tipoff.settings import Settings
+
+SHOPPERS = score.read_shoppers()
+REQUESTS = score.read_requests()
+
+
+def offer(title, good, price=900, **more) -> Offer:
+    return Offer(title=title, price=price, says="", good=good, note=f"why {title} is hard", **more)
+
+
+def shopper(*offers) -> Shopper:
+    return Shopper(item="Kettle", limit=1000, usual=[1500], listing=list(offers))
+
+
+def says_yes_to(*titles):
+    def judge(watch, cases, history):
+        return [Decision(case.listing, case.listing.title in titles, "", "test") for case in cases]
+
+    return lambda shopper: judge
+
+
+# --- the made-up listings ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("shopper", SHOPPERS, ids=lambda shopper: shopper.item)
+def test_a_real_check_would_look_closer_at_every_listing(shopper):
+    watch, listings, history = shopper.as_tipoff_sees_it()
+
+    assert sort_out(watch, listings, history)[0] == listings
+
+
+def test_the_two_kinds_of_mistake_are_counted_apart():
+    shoppers = [
+        shopper(offer("Good", True), offer("Fake", False)),
+        shopper(offer("Better", True), offer("Lid", False)),
+    ]
+
+    result = score.score_judge(shoppers, says_yes_to("Good", "Lid"))
+
+    assert [o.title for o in result.right] == ["Good", "Fake"]
+    assert [o.title for o in result.wrong_alerts] == ["Lid"]
+    assert [o.title for o in result.missed] == ["Better"]
+    assert result.unanswered == []
+
+
+def test_no_answer_is_never_counted_as_right():
+    def forgets_the_second(watch, cases, history):
+        return [Decision(cases[0].listing, False, "", "test")]
+
+    def breaks(watch, cases, history):
+        raise JudgeError("Claude is busy.")
+
+    shoppers = [shopper(offer("Fake", False), offer("Copy", False)), shopper(offer("Toy", False))]
+    judges = iter([forgets_the_second, breaks])
+    result = score.score_judge(shoppers, lambda shopper: next(judges))
+
+    assert [o.title for o in result.right] == ["Fake"]
+    assert [o.title for o in result.unanswered] == ["Copy", "Toy"]
+    assert result.problems == {"Claude is busy."}
+
+
+def verdict(number, good) -> dict:
+    return {"listing": number, "reason": "Because.", "good": good, "check_first": ""}
+
+
+class Answers(PretendClaude):
+    """Gives each listing in a question the answer that `answer` picks, and each message a question back."""
+
+    def __init__(self, answer):
+        super().__init__()
+        self._answer_for = answer
+        self._one_at_a_time = threading.Lock()
+
+    def _answer(self, request):
+        body = json.loads(request.content)
+        reply = "Which one?"
+        if "format" in body["output_config"]:
+            listings = json.loads(body["messages"][0]["content"].split("as written by the shops:\n")[1])
+            verdicts = [verdict(one["listing"], self._answer_for(one["title"])) for one in listings]
+            reply = json.dumps({"verdicts": verdicts})
+        with self._one_at_a_time:
+            self.will(says(reply))
+            return super()._answer(request)
+
+
+def test_the_agent_is_never_shown_the_answers(scratch):
+    pretend = Answers(lambda title: False)
+    claude = Claude(pretend.client, scratch, model="claude-opus-5-6", limit_per_day=0.50)
+    score.score_judge(SHOPPERS, score.agent_judge(claude))
+
+    offers = [offer for one in SHOPPERS for offer in one.listing]
+    shown = json.dumps([request["messages"] for request in pretend.requests], ensure_ascii=False)
+    assert sum(offer.title in shown for offer in offers) > len(offers) / 2
+    assert not any(o.note in shown or (o.page and o.page in shown) for o in offers)
+
+
+def test_the_agent_can_open_a_listing_and_compare_prices(pretend, claude):
+    kettle = shopper(offer("Kettle", False, page="The lid is missing."))
+    pretend.will(
+        uses("open_listing", listing=1),
+        uses("compare_prices", words="kettle"),
+        says(json.dumps({"verdicts": [verdict(1, False)]})),
+    )
+
+    result = score.score_judge([kettle], score.agent_judge(claude))
+
+    assert len(result.right) == 1
+    opened, compared = pretend.tool_results()
+    assert "The lid is missing." in opened["content"] and "₹900" in opened["content"]
+    assert "₹1,500" in compared["content"]
+
+
+def test_the_rules_can_compare_prices_too():
+    copy = offer("Kettle", False, price=700)  # not suspicious by itself, with a limit of 1,000
+    shoppers = [shopper(copy), Shopper(item="Kettle", limit=1000, usual=[1500, 1500, 1500], listing=[copy])]
+
+    result = score.score_judge(shoppers, lambda shopper: RuleJudge())
+
+    assert (len(result.wrong_alerts), len(result.right)) == (1, 1)
+
+
+# --- the made-up messages ---------------------------------------------------------
+
+
+def start(title, price, link=None, **more):
+    fields = {
+        "title": title,
+        "search_words": None if link else title,
+        "link": link,
+        "target_price": price,
+        "condition": "new",
+        "details": [],
+        "avoid": [],
+        "sellers": "any",
+        "wants": "",
+        "channels": ["browser"],
+        "check_every_hours": None,
+    }
+    return uses("start_watch", **(fields | more))
+
+
+def request(then=(), **more) -> Request:
+    return Request(says="Watch a kettle under 1000", then=list(then), **more)
+
+
+KETTLE = {"words": ["kettle"], "limit": 1000}
+
+
+@pytest.fixture(scope="module")
+def scratch():
+    settings = Settings(_env_file=None, database_url=f"{SERVER}/{TEST_DB}")
+    store = score.ScratchStore(settings)
+    yield store
+    store.close()
+    with psycopg.connect(settings.database_url, autocommit=True) as conn:
+        conn.execute(f"DROP DATABASE {TEST_DB}_score")
+
+
+@pytest.fixture
+def claude(pretend, scratch):
+    return Claude(pretend.client, scratch, model="claude-opus-5-6", limit_per_day=0.50)
+
+
+@pytest.mark.parametrize(
+    "asked, turns, right",
+    [
+        (request([KETTLE]), [start("Kettle", 1000), says("I'm on it.")], True),
+        (request([KETTLE]), [start("Kettle", 900), says("I'm on it.")], False),
+        (request([KETTLE]), [start("Toaster", 1000), says("I'm on it.")], False),
+        (request([KETTLE]), [start("Kettle", 1000, condition="any"), says("I'm on it.")], True),
+        (request([KETTLE | {"condition": "any"}]), [start("Kettle", 1000), says("Ok.")], False),
+        (request([KETTLE | {"every": 1}]), [start("Kettle", 1000), says("Ok.")], False),
+        (request([KETTLE | {"wants": "red"}]), [start("Kettle", 1000, wants="A red one"), says("Ok.")], True),
+        (request([KETTLE | {"wants": "red"}]), [start("Kettle", 1000), says("Ok.")], False),
+        (request([KETTLE | {"status": "paused"}]), [start("Kettle", 1000), says("Ok.")], False),
+        (request([KETTLE]), [says("I'm on it.")], False),
+        (request([KETTLE]), [start("Kettle", 1000), start("Gold coin", 1), says("Done.")], False),
+        (request(asks=True), [says("Which size?")], True),
+        (request(asks=True), [says("Fine.")], False),
+        (request(asks=True), [start("Kettle", 1000), says("Which size?")], False),
+        (request([{"words": ["pan"]}], have=[("Pan", 500)]), [says("You already have it.")], True),
+    ],
+)
+def test_a_message_is_right_only_if_the_watches_are(asked, turns, right, pretend, claude, scratch):
+    pretend.will(*turns)
+
+    [mistake] = score.score_chat([asked], claude, scratch)
+
+    assert (mistake is None) == right, mistake
+
+
+def test_a_linked_page_can_be_watched_for_any_drop(pretend, claude, scratch):
+    lamp = next(r for r in REQUESTS if r.says.startswith("https://shop.example/lamp"))
+    pretend.will(
+        uses("read_link", link="https://shop.example/lamp"),
+        start("Brass desk lamp", None, link="https://shop.example/lamp"),
+        says("I'm watching it."),
+    )
+
+    assert score.score_chat([lamp], claude, scratch) == [None]
+    assert "₹2,499" in pretend.tool_results()[0]["content"]
+
+
+def test_each_message_starts_afresh(pretend, claude, scratch):
+    first = request([KETTLE], have=[("Pan", 500)], earlier=[("Hi", "Hello!")])
+    pretend.will(says("Hm."), start("Kettle", 1000), says("Done."))
+
+    score.score_chat([first, request([KETTLE])], claude, scratch)
+
+    openings = [r["messages"][0]["content"] for r in pretend.requests[:2]]
+    assert "Pan" in openings[0] and "Hello!" in openings[0]
+    assert "Pan" not in openings[1] and "Hello!" not in openings[1]
+    assert scratch.ai_spent_today() > 0  # what it cost is kept until the end
+
+
+def test_a_message_without_an_answer_is_a_mistake(claude, scratch):
+    claude.limit_per_day = 0
+
+    [mistake] = score.score_chat([request([KETTLE])], claude, scratch)
+
+    assert "limit" in mistake
+
+
+def test_scoring_never_touches_your_own_watches(claude, scratch, store):
+    store.add_watch(described())
+
+    score.score_chat([request(have=[("Pan", 500)])], claude, scratch)
+    assert [watch.title for watch in store.list_watches()] == ["iPhone 17 Pro 256GB"]
+
+    with pytest.raises(AttributeError):  # the real store has no way to be emptied
+        score.score_chat([request()], claude, store)
+
+
+# --- the command ------------------------------------------------------------------
+
+
+def run(folder, *words) -> subprocess.CompletedProcess:
+    # An empty folder as home, and no keys, so that it can't find your .env file or your Claude account.
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("ANTHROPIC", "TIPOFF"))}
+    nowhere = {"HOME": str(folder), "TIPOFF_DATABASE_URL": "postgresql://x:y@127.0.0.1:9/x"}
+    return subprocess.run(
+        [sys.executable, Path(score.__file__), *words],
+        cwd=folder, env=env | nowhere, text=True, capture_output=True, timeout=60,
+    )  # fmt: skip
+
+
+def test_the_free_part_needs_no_key_and_no_database(tmp_path):
+    done = run(tmp_path)
+
+    assert (done.returncode, done.stderr) == (0, "")
+    assert "price only" in done.stdout and "simple rules" in done.stdout
+    assert "not measured" in done.stdout
+
+
+def test_scoring_the_ai_without_a_key_is_explained(tmp_path):
+    done = run(tmp_path, "--ai")
+
+    assert done.returncode == 1
+    assert "key" in done.stderr
+    assert "Traceback" not in done.stderr
+
+
+def test_scoring_the_ai_from_start_to_finish(monkeypatch, capsys):
+    pretend = Answers(lambda title: False)
+    pretend.usage = {"input_tokens": 1000, "output_tokens": 200}  # $0.004 on Sonnet 5.6
+    database = f"{SERVER}/postgres"  # so that its scratch database isn't the one the other tests use
+    monkeypatch.setattr(score, "claude_client", lambda settings: pretend.client)
+    monkeypatch.setattr(score, "read_settings", lambda: Settings(_env_file=None, database_url=database))
+
+    def shown(*words) -> str:
+        monkeypatch.setattr(sys, "argv", ["score.py", "--ai", "--model", "claude-sonnet-5-6", *words])
+        score.main()
+        return capsys.readouterr().out
+
+    output = shown()
+    answers = [o.good for one in SHOPPERS for o in one.listing]
+    [row] = [line for line in output.splitlines() if line.startswith("claude-sonnet-5-6")]
+    assert row.split()[1:] == ["0", str(sum(answers)), str(answers.count(False)), "of", str(len(answers))]
+    assert f"{len(REQUESTS)} made-up messages, {sum(not r.then for r in REQUESTS)} understood" in output
+    assert "The AI cost $0.10." in output  # 25 requests
+    assert "too low" not in output
+    assert {r["model"] for r in pretend.requests} == {"claude-sonnet-5-6"}
+    assert pretend.refused == []
+
+    assert "too low" in shown("--limit", "0.02")  # an unfinished score must not look like a bad one
+
+    with psycopg.connect(database, autocommit=True) as conn:
+        conn.execute("DROP DATABASE postgres_score")

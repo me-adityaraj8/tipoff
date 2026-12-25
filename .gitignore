@@ -1,0 +1,12 @@
+# Never commit keys
+.env
+
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.DS_Store
+
+# Settings of the editor on this computer
+.claude/
