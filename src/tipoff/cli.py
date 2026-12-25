@@ -13,8 +13,9 @@ import signal
 import socket
 import sys
 import threading
+from pathlib import Path
+from typing import TYPE_CHECKING
 
-import anthropic
 import uvicorn
 
 from tipoff.agent import Claude
@@ -36,6 +37,9 @@ from tipoff.sources.google import Google
 from tipoff.sources.shops import SHOPS, BigShops
 from tipoff.store import Store
 from tipoff.web import create_app
+
+if TYPE_CHECKING:
+    import anthropic
 
 
 class Tipoff:
@@ -78,8 +82,15 @@ class Tipoff:
         self.store.note_worker(f"{socket.gethostname()} {os.getpid()}")
 
 
-def claude_client(settings: Settings) -> anthropic.Anthropic:
+def claude_client(settings: Settings) -> "anthropic.Anthropic | None":
+    """None when there's surely no key and no sign-in. The library is slow to load, so it's left out then."""
     key = settings.anthropic_api_key
+    named = any(value for name, value in os.environ.items() if name.startswith("ANTHROPIC_"))
+    signed_in = (Path.home() / ".config" / "anthropic").exists() or os.name == "nt"
+    if not (key and key.get_secret_value()) and not named and not signed_in:
+        return None
+    import anthropic
+
     # Without a key, the library looks for a browser sign-in made with "ant auth login".
     return anthropic.Anthropic(api_key=key.get_secret_value() if key else None, timeout=90)
 

@@ -209,3 +209,22 @@ def test_a_mistake_in_the_env_file_is_explained(program, tmp_path):
     assert "check every hours" in output and "168" in output
     assert "very-secret" not in output
     assert "Traceback" not in output
+
+
+@pytest.mark.parametrize("sign_in", ["none", "empty key", "key", "browser"])
+def test_the_ai_library_is_only_loaded_when_the_ai_may_be_on(tmp_path, sign_in):
+    """It's most of the work of starting, and a small free host wakes up whenever somebody visits."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("ANTHROPIC", "TIPOFF"))}
+    env["HOME"] = str(tmp_path)
+    if sign_in in ("key", "empty key"):
+        env["ANTHROPIC_API_KEY"] = "made-up" if sign_in == "key" else ""
+    if sign_in == "browser":  # where "ant auth login" keeps it
+        (tmp_path / ".config" / "anthropic").mkdir(parents=True)
+    code = (
+        "import sys; from tipoff.cli import claude_client; from tipoff.settings import read_settings; "
+        "client = claude_client(read_settings()); print('anthropic' in sys.modules, client is not None)"
+    )
+    told = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env, text=True, capture_output=True)
+
+    needed = sign_in in ("key", "browser")
+    assert told.stdout.split() == [str(needed), str(needed)], told.stderr

@@ -10,7 +10,7 @@ RUN uv sync --locked --no-install-project
 
 COPY README.md ./
 COPY src src
-RUN uv sync --locked
+RUN uv sync --locked && /app/.venv/bin/python -m compileall -q src
 
 USER nobody
 ENTRYPOINT ["/app/.venv/bin/tipoff"]

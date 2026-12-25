@@ -2,18 +2,25 @@
 
 Ask Claude, run the tools it picks, hand back the results, and repeat until it has an answer.
 The chat and the judge both use this loop. They differ only in their instructions and tools.
+
+The functions here import the `anthropic` library themselves. Loading it is most of the work of starting
+Tipoff, so that only happens when the AI is on.
 """
+
+from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import anthropic
 from pydantic import BaseModel, ValidationError
 
 from tipoff.models import Problem
 from tipoff.store import Store
+
+if TYPE_CHECKING:
+    import anthropic
 
 log = logging.getLogger("tipoff")
 
@@ -45,6 +52,8 @@ class Tool:
 
     @property
     def definition(self) -> dict:
+        import anthropic
+
         schema = anthropic.transform_schema(self.input)
         return {"name": self.name, "description": self.description, "strict": True, "input_schema": schema}
 
@@ -66,7 +75,7 @@ class Answer:
 
 
 class Claude:
-    def __init__(self, client: anthropic.Anthropic, store: Store, model: str, limit_per_day: float):
+    def __init__(self, client: anthropic.Anthropic | None, store: Store, model: str, limit_per_day: float):
         self._client = client
         self._store = store
         self.model = model
@@ -119,6 +128,7 @@ class Claude:
     def _ask(self, purpose, instructions, messages, tools, answer_as) -> anthropic.types.beta.BetaMessage:
         if self._store.ai_spent_today() >= self.limit_per_day:
             raise AgentError(f"Tipoff has reached its daily AI limit of ${self.limit_per_day:.2f}.")
+        import anthropic
 
         request: dict[str, Any] = {
             "model": self.model,
@@ -148,8 +158,8 @@ class Claude:
         return response
 
 
-def can_sign_in(client: anthropic.Anthropic) -> bool:
-    return bool(client.api_key or client.auth_token or client.credentials)
+def can_sign_in(client: anthropic.Anthropic | None) -> bool:
+    return bool(client and (client.api_key or client.auth_token or client.credentials))
 
 
 def cost_in_dollars(model: str, usage: anthropic.types.beta.BetaUsage) -> float:
@@ -178,6 +188,8 @@ def _use(tool: Tool | None, call: anthropic.types.beta.BetaToolUseBlock) -> dict
 
 
 def _explain(problem: anthropic.AnthropicError) -> str:
+    import anthropic
+
     if isinstance(problem, anthropic.PaymentRequiredError) or "credit balance" in str(problem).lower():
         return "Your Claude account is out of credit."
     if isinstance(problem, anthropic.AuthenticationError | anthropic.PermissionDeniedError):
