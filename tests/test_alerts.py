@@ -10,6 +10,7 @@ import pytest
 from conftest import PATIENCE, described, event_watch, flight_watch, hotel_watch, linked, listing
 
 from tipoff.alerts import Email, Sender, SendError, Telegram, write_message
+from tipoff.mail import Smtp
 from tipoff.models import Decision
 
 TOKEN = "123456:very-secret-token"
@@ -295,7 +296,8 @@ def mail(monkeypatch):
 
 
 def email(port=587):
-    return Email("mail.example", port, "me@mail.example", "very-secret-password", "me@example.com")
+    server = Smtp("mail.example", port, "me@mail.example", "very-secret-password", "me@mail.example")
+    return Email(server, "me@example.com")
 
 
 def test_email_is_encrypted_before_the_password_is_sent(mail, alert):

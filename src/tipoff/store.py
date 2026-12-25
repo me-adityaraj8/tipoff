@@ -1,9 +1,13 @@
-"""Everything that touches the database.
+"""Everything that touches the database, except the accounts in accounts.py.
 
 Postgres is also the job queue. A worker takes the watch that has waited longest and locks it
 for a few minutes. If the worker crashes, the lock runs out and another worker repeats the check.
+
+What a person sees and changes goes through `store.of(person)`, which only knows that person's watches and
+chat. The background jobs use the store itself and work for everyone.
 """
 
+import copy
 from collections.abc import Sequence
 from datetime import date
 from importlib.resources import files
@@ -20,6 +24,7 @@ from tipoff.models import TOO_EXPENSIVE, Decision, Listing, NewWatch, NoSuchWatc
 LOCK_MINUTES = 5  # longer than any step of a check should take. Each new step starts the clock again
 JUDGED_FOR_DAYS = 3  # a listing gone for longer than this counts as news when it returns
 MAX_WATCHES = 25
+MAX_WATCHES_EACH = 10  # when several people share the same computer
 MAX_TRIES = 8  # for one alert on one channel, spread over about two hours
 CHAT_LENGTH = 30  # messages the page shows and the agent knows about
 KEEP_RUNS = 30  # for each watch
@@ -30,11 +35,14 @@ NO_DATABASE = "Tipoff can't reach its database. Start it with: docker compose up
 # Changing one of these makes it another item or trip, so the prices seen before no longer count.
 SUBJECT = {"kind", "query", "url", "details", "origin", "place", "starts_on", "ends_on", "people", "nonstop"}
 
+# Whose watch or message it is. Without accounts it's nobody's, and that's who the store works for.
+MINE = "person_id IS NOT DISTINCT FROM %(me)s"
+
 WATCH_COLUMNS = ", ".join(Watch.__dataclass_fields__)
 
 ALERTS = """
     SELECT a.id, a.watch_id, a.created_at, a.read_at, w.kind, w.title AS watch_title,
-           w.target_price, w.currency,
+           w.target_price, w.currency, (SELECT email FROM people WHERE id = w.person_id) AS email,
            (SELECT json_agg(json_build_object(
                        'id', d.id, 'title', d.title, 'price', d.price, 'currency', d.currency,
                        'seller', d.seller, 'url', d.url, 'reason', d.reason,
@@ -56,6 +64,8 @@ ALERTS = """
 
 
 class Store:
+    person: int | None = None  # whose things it shows
+
     def __init__(self, url: str):
         try:
             psycopg.connect(url, connect_timeout=5).close()  # says so at once if it isn't running
@@ -72,6 +82,12 @@ class Store:
         )
         self.pool.open(wait=True)
 
+    def of(self, person: int | None) -> "Store":
+        """The same database, but only with what belongs to one person."""
+        theirs = copy.copy(self)
+        theirs.person = person
+        return theirs
+
     def close(self) -> None:
         self.pool.close()
 
@@ -85,23 +101,29 @@ class Store:
     def add_watch(self, new: NewWatch) -> Watch:
         """Save a watch. Asking for the same item again updates the one you have."""
         fields = _for_postgres(new.model_dump())
+        most = MAX_WATCHES_EACH if self.person else MAX_WATCHES
         with self.pool.connection() as conn:
+            conn.execute("SELECT 1 FROM people WHERE id = %s FOR UPDATE", [self.person])  # one at a time
             same = conn.execute(
-                """
+                f"""
                 SELECT id FROM watches
-                WHERE status <> 'stopped' AND (url = %(url)s OR (
+                WHERE {MINE} AND status <> 'stopped' AND (url = %(url)s OR (
                     lower(query) = lower(%(query)s) AND kind = %(kind)s
                     AND lower(details::text) = lower(%(details)s::jsonb::text)
                     AND lower(origin) = lower(%(origin)s) AND lower(place) = lower(%(place)s)
                     AND starts_on IS NOT DISTINCT FROM %(starts_on)s
                     AND ends_on IS NOT DISTINCT FROM %(ends_on)s))
                 """,
-                fields,
+                fields | {"me": self.person},
             ).fetchone()
             if not same:
-                count = conn.execute("SELECT count(*) AS n FROM watches WHERE status <> 'stopped'").fetchone()
-                if count["n"] >= MAX_WATCHES:
-                    raise Problem(f"You already have {MAX_WATCHES} watches. Stop one to add another.")
+                count = conn.execute(
+                    f"SELECT count(*) AS n FROM watches WHERE {MINE} AND status <> 'stopped'",
+                    {"me": self.person},
+                ).fetchone()
+                if count["n"] >= most:
+                    raise Problem(f"You already have {most} watches. Stop one to add another.")
+                fields["person_id"] = self.person
                 row = conn.execute(
                     f"INSERT INTO watches ({', '.join(fields)}) VALUES ({', '.join(['%s'] * len(fields))}) "
                     f"RETURNING {WATCH_COLUMNS}",
@@ -143,7 +165,10 @@ class Store:
 
     def get_watch(self, watch_id: int) -> Watch:
         with self.pool.connection() as conn:
-            row = conn.execute(f"SELECT {WATCH_COLUMNS} FROM watches WHERE id = %s", [watch_id]).fetchone()
+            row = conn.execute(
+                f"SELECT {WATCH_COLUMNS} FROM watches WHERE id = %(id)s AND {MINE}",
+                {"id": watch_id, "me": self.person},
+            ).fetchone()
         if not row:
             raise NoSuchWatch(f"There's no watch number {watch_id}.")
         return Watch(**row)
@@ -151,7 +176,8 @@ class Store:
     def list_watches(self) -> list[Watch]:
         with self.pool.connection() as conn:
             rows = conn.execute(
-                f"SELECT {WATCH_COLUMNS} FROM watches WHERE status <> 'stopped' ORDER BY id DESC"
+                f"SELECT {WATCH_COLUMNS} FROM watches WHERE {MINE} AND status <> 'stopped' ORDER BY id DESC",
+                {"me": self.person},
             ).fetchall()
         return [Watch(**row) for row in rows]
 
@@ -159,8 +185,9 @@ class Store:
         """The latest ones, so that "bring it back" is possible."""
         with self.pool.connection() as conn:
             rows = conn.execute(
-                f"SELECT {WATCH_COLUMNS} FROM watches WHERE status = 'stopped' ORDER BY id DESC LIMIT %s",
-                [limit],
+                f"SELECT {WATCH_COLUMNS} FROM watches WHERE {MINE} AND status = 'stopped' "
+                "ORDER BY id DESC LIMIT %(limit)s",
+                {"me": self.person, "limit": limit},
             ).fetchall()
         return [Watch(**row) for row in rows]
 
@@ -382,8 +409,9 @@ class Store:
                             SELECT id, started_at, finished_at, steps, looked, failed, outcome FROM runs
                             WHERE watch_id = w.id ORDER BY id DESC LIMIT 1) x) AS run,
                        (SELECT count(*) FROM decisions WHERE watch_id = w.id AND NOT good) AS turned_down
-                FROM watches w WHERE w.status <> 'stopped' ORDER BY w.id DESC
-                """
+                FROM watches w WHERE w.{MINE} AND w.status <> 'stopped' ORDER BY w.id DESC
+                """,
+                {"me": self.person},
             ).fetchall()
 
     def price_history(self, watch_id: int) -> list[dict]:
@@ -421,9 +449,10 @@ class Store:
             return conn.execute(
                 "SELECT r.id, r.watch_id, w.title AS watch_title, w.kind, r.started_at, r.finished_at, "
                 "r.steps, r.looked, r.failed, r.outcome FROM runs r JOIN watches w ON w.id = r.watch_id "
-                "WHERE r.watch_id = %(watch)s OR (%(watch)s::bigint IS NULL AND w.status <> 'stopped') "
+                f"WHERE w.{MINE} AND (r.watch_id = %(watch)s "
+                "OR (%(watch)s::bigint IS NULL AND w.status <> 'stopped')) "
                 "ORDER BY r.id DESC LIMIT %(limit)s",
-                {"watch": watch_id, "limit": limit},
+                {"me": self.person, "watch": watch_id, "limit": limit},
             ).fetchall()
 
     def note_worker(self, name: str, back_in_minutes: float = 0.75) -> None:
@@ -445,13 +474,16 @@ class Store:
 
     def recent_alerts(self, limit: int = 30) -> list[dict]:
         with self.pool.connection() as conn:
-            return conn.execute(f"{ALERTS} ORDER BY a.id DESC LIMIT %s", [limit]).fetchall()
+            return conn.execute(
+                f"{ALERTS} WHERE w.{MINE} ORDER BY a.id DESC LIMIT %(limit)s",
+                {"me": self.person, "limit": limit},
+            ).fetchall()
 
     def unread_deals(self, limit: int = 50) -> list[dict]:
         """The deals that are still new, with the price that the last check saw where that may be kept."""
         with self.pool.connection() as conn:
             return conn.execute(
-                """
+                f"""
                 SELECT d.id, d.source, d.url, d.fingerprint, d.price, d.currency,
                        coalesce(d.picture, w.picture) AS picture, last.*
                 FROM decisions d
@@ -469,20 +501,25 @@ class Store:
                            d.last_seen_at >= w.last_check_at, w.last_check_at
                     WHERE d.source = 'google'
                 ) last ON true
-                WHERE a.read_at IS NULL
+                WHERE a.read_at IS NULL AND w.{MINE}
                 ORDER BY d.id DESC
-                LIMIT %s
+                LIMIT %(limit)s
                 """,
-                [limit],
+                {"me": self.person, "limit": limit},
             ).fetchall()
 
     def get_alert(self, alert_id: int) -> dict:
+        """Anyone's alert, for sending it."""
         with self.pool.connection() as conn:
             return conn.execute(f"{ALERTS} WHERE a.id = %s", [alert_id]).fetchone()
 
     def mark_alerts_read(self) -> None:
         with self.pool.connection() as conn:
-            conn.execute("UPDATE alerts SET read_at = now() WHERE read_at IS NULL")
+            conn.execute(
+                "UPDATE alerts a SET read_at = now() FROM watches w "
+                f"WHERE w.id = a.watch_id AND w.{MINE} AND a.read_at IS NULL",
+                {"me": self.person},
+            )
 
     def recent_decisions(self, watch_id: int, limit: int = 10) -> list[dict]:
         """What the judge said lately, newest first. This answers "why haven't I heard anything?"."""
@@ -497,17 +534,17 @@ class Store:
         """What was cheap enough but didn't pass, and why. Only the last word on each offer counts."""
         with self.pool.connection() as conn:
             return conn.execute(
-                """
+                f"""
                 SELECT * FROM (
                     SELECT DISTINCT ON (d.watch_id, coalesce(d.offer_id, d.url))
                            d.id, d.watch_id, w.title AS watch_title, w.kind, d.good, d.reason, d.evidence,
                            d.judged_by, d.source, d.title, d.seller, d.price, d.currency, d.url, d.decided_at
                     FROM decisions d JOIN watches w ON w.id = d.watch_id
-                    WHERE w.status <> 'stopped'
+                    WHERE w.{MINE} AND w.status <> 'stopped'
                     ORDER BY d.watch_id, coalesce(d.offer_id, d.url), d.id DESC
-                ) last_word WHERE NOT good ORDER BY id DESC LIMIT %s
+                ) last_word WHERE NOT good ORDER BY id DESC LIMIT %(limit)s
                 """,
-                [limit],
+                {"me": self.person, "limit": limit},
             ).fetchall()
 
     def wipe_expired_details(self) -> None:
@@ -679,22 +716,23 @@ class Store:
         """The latest messages, oldest first."""
         with self.pool.connection() as conn:
             rows = conn.execute(
-                "SELECT role, text, steps, created_at FROM chat_messages ORDER BY id DESC LIMIT %s",
-                [CHAT_LENGTH],
+                f"SELECT role, text, steps, created_at FROM chat_messages WHERE {MINE} "
+                "ORDER BY id DESC LIMIT %(limit)s",
+                {"me": self.person, "limit": CHAT_LENGTH},
             ).fetchall()
         return rows[::-1]
 
     def save_chat_turn(self, asked: str, answer: str, steps: list[str]) -> None:
         with self.pool.connection() as conn:
             conn.execute(
-                "INSERT INTO chat_messages (role, text, steps) "
-                "VALUES ('person', %s, '{}'), ('tipoff', %s, %s)",
-                [asked, answer, steps],
+                "INSERT INTO chat_messages (person_id, role, text, steps) "
+                "VALUES (%s, 'person', %s, '{}'), (%s, 'tipoff', %s, %s)",
+                [self.person, asked, self.person, answer, steps],
             )
 
     def clear_chat(self) -> None:
         with self.pool.connection() as conn:
-            conn.execute("DELETE FROM chat_messages")
+            conn.execute(f"DELETE FROM chat_messages WHERE {MINE}", {"me": self.person})
 
 
 def _save_pages(conn, watch: Watch, pages: Sequence[Listing], misfits: Sequence[Listing]) -> None:

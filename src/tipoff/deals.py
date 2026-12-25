@@ -36,12 +36,12 @@ class DealsNow:
         self._looks: dict[str, Look] = {}  # by link, and never in the database
         self._lock = threading.Lock()  # two open tabs shouldn't both ask
 
-    def __call__(self) -> dict[int, dict]:
-        """The price, stock and picture of every deal you haven't marked as seen, by its number.
+    def __call__(self, store: Store | None = None) -> dict[int, dict]:
+        """The price, stock and picture of every deal that `store` hasn't marked as seen, by its number.
 
         A deal is left out if nothing is known, so the page never calls it sold out by mistake.
         """
-        deals = self._store.unread_deals()
+        deals = (store or self._store).unread_deals()
         looks = self._look_up([deal["url"] for deal in deals if deal["source"] == "catalog"])
         now = {}
         for deal in deals:

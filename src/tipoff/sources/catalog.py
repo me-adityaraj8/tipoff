@@ -5,6 +5,8 @@ shop's link unchanged, and don't keep prices for more than 10 minutes. The store
 """
 
 import re
+import threading
+import time
 
 import httpx2
 
@@ -12,21 +14,48 @@ from tipoff.models import TOO_EXPENSIVE, Listing
 from tipoff.sources import SourceError
 from tipoff.sources.page import plain_text
 
+now = time.monotonic
+
 ADDRESS = "https://catalog.shopify.com/api/ucp/mcp"
 # Shopify's example profile, meant for trying things out. Host your own before sharing this widely.
 PROFILE = "https://shopify.dev/ucp/agent-profiles/examples/2026-08-25/valid-with-capabilities.json"
 
 
 class Catalog:
-    def __init__(self, country: str, currency: str, transport: httpx2.BaseTransport | None = None):
+    def __init__(
+        self,
+        country: str,
+        currency: str,
+        transport: httpx2.BaseTransport | None = None,
+        share_for: float = 0,
+    ):
+        """People who look for the same thing within `share_for` seconds share one search. Keep that well
+        under 10 minutes. It stays in memory only."""
         self._country = country
         self._currency = currency
+        self._share_for = share_for
+        self._shared: dict[tuple, tuple[float, list[Listing]]] = {}
+        self._lock = threading.Lock()
         self._client = httpx2.Client(
             transport=transport, timeout=20, headers={"accept": "application/json, text/event-stream"}
         )
 
     def search(self, query: str, max_price: int | None = None, condition: str = "any") -> list[Listing]:
-        """The best matches, up to 20. Shopify sends them on two pages."""
+        """The best matches, up to 20."""
+        question = (" ".join(query.lower().split()), max_price, condition)
+        with self._lock:
+            oldest = now() - self._share_for
+            self._shared = {asked: kept for asked, kept in self._shared.items() if kept[0] > oldest}
+            if question in self._shared:
+                return list(self._shared[question][1])
+        found = self._search(query, max_price, condition)
+        if self._share_for:
+            with self._lock:
+                self._shared[question] = (now(), found)
+        return list(found)
+
+    def _search(self, query: str, max_price: int | None, condition: str) -> list[Listing]:
+        """Shopify sends the matches on two pages."""
         filters: dict = {"ships_to": {"country": self._country}, "available": True}
         if max_price:
             filters["price"] = {"max": max_price}

@@ -2,6 +2,7 @@ name: Check prices
 
 # One round of checks, for when Tipoff runs on a host that sleeps. It needs the database's address:
 #   gh secret set TIPOFF_DATABASE_URL
+# When people can sign up, it also needs what the README lists under "Let people sign up".
 on:
   schedule:
     - cron: "23 */2 * * *" # not on the hour, when GitHub is busy
@@ -22,6 +23,10 @@ jobs:
       TIPOFF_SERPAPI_KEY: ${{ secrets.TIPOFF_SERPAPI_KEY }}
       TIPOFF_TELEGRAM_TOKEN: ${{ secrets.TIPOFF_TELEGRAM_TOKEN }}
       TIPOFF_TELEGRAM_CHAT_ID: ${{ secrets.TIPOFF_TELEGRAM_CHAT_ID }}
+      TIPOFF_ACCOUNTS: ${{ vars.TIPOFF_ACCOUNTS }}
+      TIPOFF_ADDRESS: ${{ vars.TIPOFF_ACCOUNTS && vars.TIPOFF_ADDRESS }}
+      TIPOFF_BREVO_KEY: ${{ secrets.TIPOFF_BREVO_KEY }}
+      TIPOFF_EMAIL_FROM: ${{ secrets.TIPOFF_EMAIL_FROM }}
     steps:
       - uses: actions/checkout@v5
         if: env.TIPOFF_DATABASE_URL != ''

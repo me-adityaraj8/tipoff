@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 
 import uvicorn
 
+from tipoff.accounts import Accounts
 from tipoff.agent import Claude
 from tipoff.ages import Ages
 from tipoff.alerts import Sender, senders
@@ -27,6 +28,7 @@ from tipoff.deals import DealsNow
 from tipoff.finder import Finder
 from tipoff.investigate import Investigator
 from tipoff.judge import JudgeAgent
+from tipoff.mail import mailer
 from tipoff.models import Problem
 from tipoff.preview import Preview
 from tipoff.rules import RuleJudge
@@ -42,13 +44,18 @@ if TYPE_CHECKING:
     import anthropic
 
 
+SHARE_SEARCHES_FOR = 300  # seconds
+
+
 class Tipoff:
     """All the parts, connected to each other."""
 
     def __init__(self, settings: Settings):
         self.store = Store(settings.database_url)
         self.store.create_tables()
-        catalog = Catalog(settings.country, settings.currency)
+        catalog = Catalog(
+            settings.country, settings.currency, share_for=SHARE_SEARCHES_FOR if settings.accounts else 0
+        )
         fetcher = Fetcher(own_port=settings.port, own_host=settings.page_host)
         google = Google(settings.serpapi_key, settings.country, settings.currency, fetcher)
         self.claude = Claude(claude_client(settings), self.store, settings.model, settings.ai_limit_per_day)
@@ -76,7 +83,14 @@ class Tipoff:
         )
 
         chat = Chat(self.claude, self.store, catalog, fetcher, google, settings)
-        self.web = create_app(self.store, chat, deals_now, Preview(find), fetcher, google, settings)
+        accounts = None
+        if settings.accounts:
+            home = settings.address or f"http://127.0.0.1:{settings.port}"
+            accounts = Accounts(
+                self.store, mailer(settings), home, settings.owner_email, settings.most_people
+            )
+        preview = Preview(find)
+        self.web = create_app(self.store, chat, deals_now, preview, fetcher, google, settings, accounts)
 
     def sign_in(self) -> None:
         self.store.note_worker(f"{socket.gethostname()} {os.getpid()}")

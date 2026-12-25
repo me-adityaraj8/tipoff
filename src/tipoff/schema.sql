@@ -1,5 +1,25 @@
 -- Everything Tipoff remembers. Safe to run again: it only creates what's missing.
 
+-- People with an account. Without accounts it's empty, and everything belongs to nobody in particular.
+CREATE TABLE IF NOT EXISTS people (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    email      text        NOT NULL UNIQUE,              -- in small letters
+    password   bytea       NOT NULL,                     -- scrambled
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token      bytea PRIMARY KEY,                        -- a hash of the cookie
+    person_id  bigint      NOT NULL REFERENCES people ON DELETE CASCADE,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS sessions_of ON sessions (person_id);
+CREATE TABLE IF NOT EXISTS mail_links (
+    token      bytea PRIMARY KEY,                        -- a hash of what's in the link
+    email      text        NOT NULL,
+    used       boolean     NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS watches (
     id                bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     kind              text        NOT NULL DEFAULT 'shopping',   -- or flight, hotel, event
@@ -188,3 +208,7 @@ ALTER TABLE prices DROP CONSTRAINT IF EXISTS prices_pkey;
 CREATE UNIQUE INDEX IF NOT EXISTS prices_once ON prices (watch_id, page_id, seen_at) NULLS NOT DISTINCT;
 ALTER TABLE decisions ADD COLUMN IF NOT EXISTS evidence jsonb NOT NULL DEFAULT '[]';
 ALTER TABLE decisions ADD COLUMN IF NOT EXISTS level smallint;
+ALTER TABLE watches ADD COLUMN IF NOT EXISTS person_id bigint REFERENCES people ON DELETE CASCADE;
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS person_id bigint REFERENCES people ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS watches_of ON watches (person_id);
+CREATE INDEX IF NOT EXISTS chat_messages_of ON chat_messages (person_id);

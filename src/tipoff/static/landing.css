@@ -133,3 +133,9 @@
   .stages p, .kinds .example, .kinds .lead { grid-column: 2; }
   .score dl > div { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* --- whether people can sign up, and whether trips can be searched: web.py says so on <html> --------- */
+
+:root[data-accounts] [data-mode="private"], :root:not([data-accounts]) [data-mode="accounts"],
+:root:not([data-products-only]) [data-mode="products-only"] { display: none; }
+.ways-in { display: flex; gap: .25rem; }

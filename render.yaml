@@ -14,5 +14,5 @@ services:
         value: 0.0.0.0
       - key: TIPOFF_DATABASE_URL
         sync: false
-      - key: TIPOFF_PASSWORD # at least 12 characters
+      - key: TIPOFF_PASSWORD # at least 12 characters. The README says how to let people sign up instead
         sync: false

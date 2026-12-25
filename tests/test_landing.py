@@ -57,7 +57,7 @@ def test_the_score_on_it_is_the_real_score(page):
 
 
 def test_it_needs_nothing_that_the_security_rules_block():
-    for name in ("landing.html", "login.html"):
+    for name in sorted(page.name for page in STATIC.glob("*.html")):
         markup = (STATIC / name).read_text()
         assert not re.search(
             r"<style|\sstyle=|\son\w+=|<script(?![^>]*src=)|(?:src|href)=\"(?:https?:)?//", markup

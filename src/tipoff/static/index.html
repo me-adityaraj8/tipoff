@@ -69,6 +69,7 @@
   <div class="side-foot">
     <p class="worker" id="worker" role="status"></p>
     <p class="ai-use" id="ai-use" hidden></p>
+    <a class="me" id="me" href="#account" hidden></a>
     <div class="side-tools">
       <button class="button ghost small" id="ai-off" type="button" popovertarget="ai-off-why" hidden>AI off</button>
       <button class="button ghost small" id="notify" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>Notify me</button>
@@ -191,7 +192,7 @@
           </label>
           <fieldset class="field"><legend>Tell me by</legend><div class="ticks">
             <label><input type="checkbox" name="channel" value="browser" checked>This page</label>
-            <label><input type="checkbox" name="channel" value="telegram">Telegram</label>
+            <label id="by-telegram"><input type="checkbox" name="channel" value="telegram">Telegram</label>
             <label><input type="checkbox" name="channel" value="email">Email</label></div>
             <p class="hint" id="channel-hint" hidden>Telegram and email need a few lines in the <code>.env</code> file.</p>
           </fieldset>
@@ -204,6 +205,21 @@
       </form>
       <aside class="now" id="now" aria-label="What it costs now" aria-live="polite"></aside>
     </div>
+  </section>
+
+  <section class="view" data-view="account" hidden>
+    <header class="view-head"><div><h1>Account</h1><p class="lead" id="account-email"></p></div></header>
+    <section class="block narrow"><h2>Password</h2>
+      <p class="lead">I’ll email you a link to choose a new one. It signs you out everywhere else.</p>
+      <p><button class="button" id="new-password" type="button">Email me a link</button></p>
+      <p class="fine" id="link-sent" role="status"></p></section>
+    <section class="block narrow"><h2>Delete account</h2>
+      <p class="lead">This removes your watches, deals and chat for good. <a href="/privacy">What Tipoff keeps</a></p>
+      <form id="delete-account">
+        <label class="field">Your password<input name="password" type="password" required maxlength="200" autocomplete="current-password" aria-describedby="not-deleted"></label>
+        <p class="trouble" id="not-deleted" role="alert" hidden></p>
+        <button class="button danger">Delete account</button>
+      </form></section>
   </section>
 </main>
 

@@ -5,9 +5,9 @@ You describe what you want, paste a link or fill in a form. It keeps checking wh
 
 It's a college portfolio project. It should run on one laptop, stay cheap, and be small enough to explain in an interview.
 
-**In this version:** products, flights, hotels and events, for one person, priced in rupees.
+**In this version:** products, flights, hotels and events, for one person or a small group with accounts, priced in rupees.
 **Later:** Google Shopping and Amazon.in, through the same service that finds the flights.
-**Not planned:** accounts for several people, buying things for you, or RAG.
+**Not planned:** buying things for you, or RAG.
 
 ## Why it needs an AI
 
@@ -88,7 +88,9 @@ A deal can also be taken back. If a later look finds a problem, its card says so
 | Our own agent loop, not a hosted one | Everything stays in one database, and you can explain every line | We handle retries and limits ourselves | Agents need to run for more than 5 minutes |
 | Shopify's catalog finds small shops; big shops are read directly | Free, no key, and there's a trustworthy price to compare with | Each big shop's list of pages has to be loaded every three days, and can change its form | More than 2 of the 7 big shops can't be read |
 | The page and the checks are separate programs that share the database | Checks go on when the page is closed, restarted or broken | Two containers to look at when something is wrong | A host only runs one, then `tipoff all` does both |
-| One password and a signed cookie, only when it's online | No accounts to store, and a new password signs everyone out | It's for one person | A second person wants to use it |
+| One password and a signed cookie, only when it's online | No accounts to store, and a new password signs everyone out | It's for one person | More people want to use it, then accounts replace it |
+| Accounts are our own: an email address, a password and a link by email | No other company knows who signs in. The same link proves the address, sets the password and replaces a forgotten one | We have to get sign-in right ourselves | People ask to sign in with Google |
+| `store.of(person)` only finds that person's rows, and every address of the page gets its store that way | Whose data it is gets decided in one place, not in every query's caller | A new query has to include the rule | Several programs read the database, then Postgres's own row rules |
 | SerpApi finds flights, hotels and events in Google's results | One free key covers all three | One more company to depend on, and 250 searches a month | You watch more than 8 trips at once |
 | A trip is checked once a day | The free searches last all month | You can miss a fare that's gone within hours | You pay for more searches |
 | Ticket prices come from the ticket page, not from Google | Google's event results have no prices. Pasted links work without a key | Up to four more pages to open in each check, and some can't be read | Fewer than half of the pages can be read |
@@ -136,7 +138,10 @@ Listings are written by strangers, and some may try to trick the AI. So:
 |---|---|
 | The page is closed, or crashes | Nothing. The worker doesn't need it |
 | No worker is running | The page says that nothing is checking |
-| Someone guesses the password | After 10 wrong tries in a minute, everyone has to wait |
+| Someone guesses the password | After 10 wrong tries in a minute, everyone has to wait. With accounts, only that account waits, for 15 minutes, and a link by email still gets its owner in |
+| Someone tries out which addresses have an account | The page says the same either way. Only the email tells |
+| The database leaks | It has scrambled passwords, and no links or cookies that work |
+| The email service is down | Signing up says so, and the link doesn't count. Alerts are tried again |
 | A worker crashes during a check | The lock runs out and another worker repeats the check |
 | A slow worker finishes after losing its lock | Its results are thrown away |
 | A shop or the AI is down | It waits longer after each failure, and the page shows what's wrong |

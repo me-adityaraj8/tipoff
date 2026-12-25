@@ -48,6 +48,8 @@ def _store():
 def store(_store):
     with _store.pool.connection() as conn:
         for table in (
+            "people",
+            "mail_links",
             "watches",
             "ai_runs",
             "chat_messages",

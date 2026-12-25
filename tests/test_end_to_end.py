@@ -125,7 +125,7 @@ class Running:
 
 @pytest.fixture
 def start(store, shops, mailbox, monkeypatch):
-    monkeypatch.setattr(cli, "Catalog", lambda country, currency: shops.catalog)
+    monkeypatch.setattr(cli, "Catalog", lambda country, currency, **_: shops.catalog)
     monkeypatch.setattr(cli, "Fetcher", lambda **_: shops.fetcher)
     monkeypatch.setattr(cli, "BigShops", lambda store, fetcher, listed: shops.big_shops(store))
     settings = Settings(

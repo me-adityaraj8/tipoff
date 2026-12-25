@@ -40,7 +40,8 @@
     <a href="#kinds">What it watches</a>
     <a href="#results">Results</a>
   </nav>
-  <a class="button" href="/login">Sign in</a>
+  <a class="button" href="/login" data-mode="private">Sign in</a>
+  <div class="ways-in" data-mode="accounts"><a class="button ghost" href="/login">Sign in</a><a class="button main" href="/join">Get started</a></div>
 </header>
 
 <main id="content" tabindex="-1">
@@ -49,7 +50,8 @@
   <div class="pitch">
     <h1>Price alerts that check the deal first</h1>
     <p class="lead">Tipoff is an AI agent that watches the things you want to buy. It turns down the fakes, the part payments and the wrong models, and tells you only when a deal holds up.</p>
-    <p class="actions"><a class="button main" href="#proof">See an example alert</a><a class="button ghost" href="#how">How it works</a></p>
+    <p class="actions" data-mode="accounts"><a class="button main" href="/join">Get started free</a><a class="button ghost" href="#proof">See an example alert</a></p>
+    <p class="actions" data-mode="private"><a class="button main" href="#proof">See an example alert</a><a class="button ghost" href="#how">How it works</a></p>
   </div>
   <div class="game" id="game">
     <div class="game-head">
@@ -144,6 +146,7 @@
     <li><svg class="icon" aria-hidden="true"><use href="#i-bed"/></svg><h3>Hotels</h3><p class="example">“Hotel in Goa, 13 to 15 February, under 4,000 a night”</p><p class="lead">A price per night within yours, and how guests rate the hotel.</p></li>
     <li><svg class="icon" aria-hidden="true"><use href="#i-ticket"/></svg><h3>Events</h3><p class="example">“Arijit Singh in Mumbai”</p><p class="lead">Tickets that go on sale or get cheaper.</p></li>
   </ul>
+  <p class="aside-note" data-mode="products-only">For now, this Tipoff searches for products only. You can also paste the link of an event’s page.</p>
   <p class="aside-note">A shop’s link or a form works too. Products need nothing else. Flights, hotels and events need a free search key.</p>
 </section>
 
@@ -162,7 +165,9 @@
 </main>
 
 <footer>
-  <p>Tipoff is a personal project for one shopper, so there’s no sign-up. Built with Python, Postgres and Claude.</p>
+  <p data-mode="private">This is a private copy of Tipoff, so there’s no sign-up. Built with Python, Postgres and Claude.</p>
+  <p data-mode="accounts">Tipoff is a small personal project, free to use. Built with Python, Postgres and Claude.</p>
+  <a href="/privacy" data-mode="accounts">Privacy</a>
   <a href="/login">Sign in</a>
 </footer>
 </body>

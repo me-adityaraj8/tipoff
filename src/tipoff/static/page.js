@@ -4,11 +4,13 @@ import { startComposer, updateComposer } from "./composer.js";
 import { lookAgain, newDeals, showDeals } from "./deals.js";
 import { openEdit, openNew, startForm } from "./form.js";
 import { isRunning } from "./parts.js";
+import { showAccount, startAccount } from "./account.js";
 import { showActivity, showTurnedDown } from "./records.js";
 import { showWatch, showWatches, stateOf } from "./watches.js";
 import { $, api, el, money, setText, show, updateTimes, when } from "./tools.js";
 
 let state = null;
+const LOCAL = ["127.0.0.1", "localhost"].includes(location.hostname);
 let opened = null; // the address of the view that's shown
 
 // --- staying up to date ------------------------------------------------------------
@@ -21,7 +23,7 @@ async function refresh() {
   } catch (problem) {
     const gone = problem instanceof TypeError; // the browser's word for "no connection"
     if (gone) console.warn(problem);
-    notice(gone ? "Can’t reach Tipoff. Start it again with: docker compose up -d" : problem.message);
+    notice(gone ? `Can’t reach Tipoff. ${LOCAL ? "Start it again with: docker compose up -d" : "I’ll keep trying."}` : problem.message);
     return;
   }
   document.body.classList.remove("loading");
@@ -44,6 +46,7 @@ function notice(words) {
 function whatIsWrong() {
   const active = state.watches.some((watch) => watch.status === "active");
   const late = Math.round(state.minutes_late);
+  if (state.account) return active && late >= 300 && "Checks are running late. They go on by themselves.";
   if (active && !state.workers.length && late >= 1) {
     return `Nothing is checking prices right now. ${state.login ? "Look at the worker, or at the scheduled checks." : "Start it with: docker compose up -d worker"}`;
   }
@@ -75,6 +78,7 @@ async function showView() {
   if (view === "watch") await showWatch(state, Number(rest), refresh);
   if (view === "turned-down") await showTurnedDown();
   if (view === "activity") await showActivity();
+  if (view === "account") showAccount(state);
   updateTimes();
   if (moved && !first && !form) $("content").focus({ preventScroll: true });
 }
@@ -92,7 +96,7 @@ window.addEventListener("hashchange", () => showView().catch((problem) => notice
 let sideShown = "";
 
 function showSide(view, rest) {
-  const { ai, login, watches, workers } = state;
+  const { account, ai, login, watches, workers } = state;
   const good = newDeals(state).filter((deal) => !deal.over && !deal.waiting).length;
   document.title = good ? `(${good}) Tipoff` : "Tipoff";
   setText($("count-deals"), good ? String(good) : "");
@@ -116,13 +120,17 @@ function showSide(view, rest) {
   }
 
   const busy = watches.some((watch) => isRunning(watch.run));
-  const words = !workers.length ? "Nothing is checking" : busy ? "Checking prices now" : "Checking in the background";
+  const words = !workers.length ? (account ? "The next check comes soon" : "Nothing is checking") : busy ? "Checking prices now" : "Checking in the background";
   if ($("worker").textContent !== words) {
-    $("worker").replaceChildren(el("i", { class: `dot ${!workers.length ? "bad" : busy ? "work" : "good"}` }), el("span", { class: "words" }, words));
+    $("worker").replaceChildren(el("i", { class: `dot ${!workers.length ? (account ? "" : "bad") : busy ? "work" : "good"}` }), el("span", { class: "words" }, words));
   }
   setText($("ai-use"), `AI today: $${ai.spent.toFixed(2)} of $${ai.limit.toFixed(2)}`);
-  $("ai-use").hidden = !ai.on;
-  $("ai-off").hidden = ai.on;
+  $("ai-use").hidden = !ai.on || Boolean(account); // the limit is shared, so it's not theirs to manage
+  $("ai-off").hidden = ai.on || Boolean(account);
+  $("me").hidden = !account;
+  setText($("me"), account?.email ?? "");
+  if (view === "account") $("me").setAttribute("aria-current", "page");
+  else $("me").removeAttribute("aria-current");
   $("leave").hidden = !login;
   $("notify").hidden = !("Notification" in window) || Notification.permission !== "default";
 }
@@ -180,4 +188,5 @@ function pulse() {
 
 startComposer(refresh);
 startForm(refresh);
+startAccount();
 await keepFresh();

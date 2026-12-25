@@ -4,13 +4,11 @@ Alerts wait in the database. If sending fails, that channel is tried again later
 """
 
 import logging
-import smtplib
-import ssl
 from collections.abc import Callable
-from email.message import EmailMessage
 
 import httpx2
 
+from tipoff.mail import Mailer, SendError, mailer
 from tipoff.models import Problem, format_money
 from tipoff.settings import Settings
 from tipoff.store import Store
@@ -21,10 +19,6 @@ log = logging.getLogger("tipoff")
 logging.getLogger("httpx2").setLevel(logging.WARNING)
 
 TELEGRAM_LIMIT = 4096  # characters in one message
-
-
-class SendError(Problem):
-    """An alert couldn't be sent. The message must never include a password or token."""
 
 
 class Sender:
@@ -41,7 +35,10 @@ class Sender:
         try:
             if channel not in self.channels:
                 raise SendError(f"{channel} isn't set up in the .env file.")
-            self.channels[channel](self.store.get_alert(alert_id))
+            alert = self.store.get_alert(alert_id)
+            if channel == "telegram" and alert["email"]:
+                raise SendError("Telegram only works without accounts.")  # it's one person's own chat
+            self.channels[channel](alert)
         except Problem as problem:
             self.store.fail_delivery(alert_id, channel, str(problem))
         except Exception:
@@ -57,11 +54,8 @@ def senders(settings: Settings) -> dict[str, Callable[[dict], None]]:
     ready: dict[str, Callable[[dict], None]] = {}
     if "telegram" in settings.channels:
         ready["telegram"] = Telegram(settings.telegram_token.get_secret_value(), settings.telegram_chat_id)
-    if "email" in settings.channels:
-        password = settings.smtp_password.get_secret_value() if settings.smtp_password else None
-        ready["email"] = Email(
-            settings.smtp_host, settings.smtp_port, settings.smtp_user, password, settings.email_to
-        )
+    if send := mailer(settings):
+        ready["email"] = Email(send, settings.email_to, settings.address)
     return ready
 
 
@@ -123,36 +117,20 @@ class Telegram:
 
 
 class Email:
-    def __init__(self, host: str, port: int, user: str | None, password: str | None, to: str):
-        self._host = host
-        self._port = port
-        self._user = user
-        self._password = password
+    """Alerts for the owner of each watch, or for `to` where there are no accounts."""
+
+    def __init__(self, send: Mailer, to: str | None = None, home: str | None = None):
+        self._send = send
         self._to = to
+        self._home = home
 
     def __call__(self, alert: dict) -> None:
+        to = alert["email"] or self._to
+        if not to:
+            raise SendError("There's no address to send this alert to.")
         subject, body = write_message(alert)
-        message = EmailMessage()
-        message["Subject"] = subject
-        message["From"] = self._user if self._user and "@" in self._user else self._to
-        message["To"] = self._to
+        if alert["email"]:
+            place = f" at {self._home}/#watch/{alert['watch_id']}" if self._home else ""
+            body += f"\n\nYou get this because you asked Tipoff to watch it. Change or stop it{place}."
         # The same alert always gets the same ID, so a mail program can spot a repeat.
-        message["Message-ID"] = f"<tipoff.{alert['id']}.{alert['created_at']:%Y%m%d%H%M%S}@localhost>"
-        message.set_content(body)
-        try:
-            with self._connect() as server:
-                if self._user:
-                    server.login(self._user, self._password or "")
-                server.send_message(message)
-        except smtplib.SMTPAuthenticationError:
-            raise SendError("The mail server didn't accept the username or password.") from None
-        except (smtplib.SMTPException, OSError):
-            raise SendError("The mail server couldn't be reached, or refused the message.") from None
-
-    def _connect(self) -> smtplib.SMTP:
-        encryption = ssl.create_default_context()
-        if self._port == 465:  # encrypted from the first byte
-            return smtplib.SMTP_SSL(self._host, self._port, timeout=15, context=encryption)
-        server = smtplib.SMTP(self._host, self._port, timeout=15)
-        server.starttls(context=encryption)
-        return server
+        self._send(to, subject, body, f"<tipoff.{alert['id']}.{alert['created_at']:%Y%m%d%H%M%S}@localhost>")

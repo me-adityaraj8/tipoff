@@ -286,3 +286,20 @@ def test_a_failed_look_up_is_not_mistaken_for_a_listing_that_is_gone():
 
     with pytest.raises(SourceError):
         shops.look_up([LINK])
+
+
+def test_people_who_want_the_same_share_one_search(shops, monkeypatch):
+    """Only for a few minutes, because Shopify's prices may not be kept for more than ten."""
+    from tipoff.sources import catalog as module
+
+    now = [0.0]
+    monkeypatch.setattr(module, "now", lambda: now[0])
+    shops.sells(95_000_00)
+    shared = Catalog("IN", "INR", transport=httpx2.MockTransport(shops.answer), share_for=300)
+    assert shared.search("iPhone 17") == shared.search("iPhone 17")
+    assert len(shops.catalog_words) == 1
+    shared.search("iPhone 17", max_price=90_000_00)
+    assert len(shops.catalog_words) == 2
+    now[0] += 301
+    shared.search("iPhone 17")
+    assert len(shops.catalog_words) == 3

@@ -1,4 +1,7 @@
-"""The web page, and the small API behind it. Only this computer can reach it, unless it has an address."""
+"""The web page, and the small API behind it. Only this computer can reach it, unless it has an address.
+
+With accounts, every address that shows or changes something takes the person's own `Mine` store.
+"""
 
 import json
 import logging
@@ -7,14 +10,23 @@ from importlib.resources import files
 from typing import Annotated
 
 import psycopg
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints, ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import Receive, Scope, Send
 
+from tipoff.accounts import Accounts, Pace, WrongPassword
 from tipoff.chat import Chat
 from tipoff.deals import DealsNow
 from tipoff.drops import lowest_price, usual_price
@@ -40,6 +52,7 @@ from tipoff.watches import (
 log = logging.getLogger("tipoff")
 
 STATIC = files("tipoff") / "static"
+SEARCHES_A_MINUTE = 20  # for each person
 
 
 class Message(BaseModel):
@@ -50,8 +63,21 @@ class Sentence(BaseModel):
     text: Annotated[str, StringConstraints(max_length=2000)]
 
 
+ShortText = Annotated[str, StringConstraints(max_length=300)]
+
+
 class Password(BaseModel):
-    password: Annotated[str, StringConstraints(max_length=200)]
+    password: ShortText
+    email: ShortText = ""
+
+
+class Email(BaseModel):
+    email: ShortText
+
+
+class NewPassword(BaseModel):
+    token: ShortText
+    password: ShortText
 
 
 class Link(BaseModel):
@@ -96,14 +122,27 @@ def create_app(
     fetcher: Fetcher,
     google: Google,
     settings: Settings,
+    accounts: Accounts | None = None,
 ) -> FastAPI:
+    if settings.accounts and not accounts:
+        raise ValueError("Accounts are on, but there's nothing to check them with")
     app = FastAPI(title="Tipoff", openapi_url=None)
     own_addresses = [f"http://{name}:{settings.port}" for name in ("127.0.0.1", "localhost")]
     own_hosts = ["127.0.0.1", "localhost"]
     if settings.address:
         own_addresses.append(settings.address)
         own_hosts.append(settings.address.split("/")[2].split(":")[0])
-    login = Login(settings.password.get_secret_value()) if settings.password else None
+    login = Login(settings.password.get_secret_value()) if settings.password and not accounts else None
+    searches = Pace(60)
+    landing = (STATIC / "landing.html").read_text()
+    if accounts:
+        shown = "data-accounts" if google.has_key else "data-accounts data-products-only"
+        landing = landing.replace('<html lang="en">', f'<html lang="en" {shown}>', 1)
+    doors = {"/login": "signin.html" if accounts else "login.html"}  # pages for who isn't signed in
+    if accounts:
+        doors |= {"/join": "join.html", "/forgot": "forgot.html", "/password": "password.html"}
+        doors["/privacy"] = "privacy.html"
+    ways_in = {"/api/login", "/api/join", "/api/password"} if accounts else {"/api/login"}
     safe_headers = {
         # The page may only run its own scripts and only talk to this server. Pictures come from the shops.
         "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; "
@@ -120,23 +159,48 @@ def create_app(
         """Whether someone who hasn't signed in may see it: the public pages and their files."""
         path = request.url.path
         reading = request.method in ("GET", "HEAD")
-        return path == "/api/login" or (
-            reading and (path in ("/", "/login", LAMP) or path.startswith("/static/"))
-        )
+        return path in ways_in or (reading and (path in ("/", *doors, LAMP) or path.startswith("/static/")))
 
     def signed_in(request: Request) -> bool:
+        if accounts:
+            return request.state.person is not None
         return login is None or login.knows(request.cookies.get(COOKIE))
+
+    async def respond(request: Request, call_next) -> Response:
+        origin = request.headers.get("origin")
+        if request.method not in ("GET", "HEAD") and origin and origin not in own_addresses:
+            return JSONResponse({"error": "Only Tipoff's own page can do that."}, 403)
+        request.state.person = None
+        if accounts and not request.url.path.startswith("/static/"):
+            try:
+                cookie = request.cookies.get(COOKIE)
+                request.state.person = await run_in_threadpool(accounts.who, cookie)
+            except psycopg.OperationalError:
+                return JSONResponse({"error": NO_DATABASE}, 503)
+        if not is_open(request) and not signed_in(request):
+            return JSONResponse({"error": "Sign in first."}, 401)
+        return await call_next(request)
+
+    def mine(request: Request) -> Store:
+        """The store with only what belongs to whoever is asking."""
+        return store.of(request.state.person.id) if accounts else store
+
+    def slowly(request: Request) -> None:
+        """Every search goes out to other websites, so nobody gets to do hundreds."""
+        if not accounts:
+            return
+        person = request.state.person.id
+        if searches.count(person) >= SEARCHES_A_MINUTE:
+            raise TooManyTries("That's a lot of searches. Wait a minute, then go on.")
+        searches.note(person)
+
+    Mine = Annotated[Store, Depends(mine)]
+    slow = [Depends(slowly)]
 
     @app.middleware("http")
     async def keep_other_websites_out(request: Request, call_next):
         # Browsers say which website a request comes from. Any site you visit could try to call this one.
-        origin = request.headers.get("origin")
-        if request.method not in ("GET", "HEAD") and origin and origin not in own_addresses:
-            response = JSONResponse({"error": "Only Tipoff's own page can do that."}, 403)
-        elif not is_open(request) and not signed_in(request):
-            response = JSONResponse({"error": "Sign in first."}, 401)
-        else:
-            response = await call_next(request)
+        response = await respond(request, call_next)
         response.headers.update(safe_headers)
         return response
 
@@ -146,7 +210,7 @@ def create_app(
 
     @app.exception_handler(Problem)
     async def show_problem(_: Request, problem: Problem) -> JSONResponse:
-        status = {NoSuchWatch: 404, TooManyTries: 429}.get(type(problem), 400)
+        status = {NoSuchWatch: 404, TooManyTries: 429, WrongPassword: 403}.get(type(problem), 400)
         return JSONResponse({"error": str(problem)}, status)
 
     @app.exception_handler(ValidationError)
@@ -164,18 +228,28 @@ def create_app(
     # --- the page -----------------------------------------------------------------
 
     @app.get("/")
-    def page(request: Request) -> FileResponse:
-        return FileResponse(STATIC / ("index.html" if signed_in(request) else "landing.html"))
+    def page(request: Request) -> Response:
+        return FileResponse(STATIC / "index.html") if signed_in(request) else HTMLResponse(landing)
 
-    @app.get("/login")
-    def login_page(request: Request) -> Response:
-        return RedirectResponse("/", 303) if signed_in(request) else FileResponse(STATIC / "login.html")
+    def door(request: Request) -> Response:
+        path = request.url.path
+        if signed_in(request) and path in ("/login", "/join"):
+            return RedirectResponse("/", 303)
+        return FileResponse(STATIC / doors[path])
+
+    for path in doors:
+        app.get(path)(door)
 
     @app.post("/api/login")
     def sign_in(typed: Password) -> JSONResponse:
+        if accounts:
+            return let_in(accounts.sign_in(typed.email, typed.password))
         cookie = login.sign_in(typed.password) if login else None
         if not cookie:
             return JSONResponse({"error": "That isn't the password."}, 403)
+        return let_in(cookie)
+
+    def let_in(cookie: str) -> JSONResponse:
         response = JSONResponse({})
         response.set_cookie(
             COOKIE, cookie, KEPT_FOR, httponly=True, samesite="lax", secure=bool(settings.address)
@@ -183,16 +257,35 @@ def create_app(
         return response
 
     @app.delete("/api/login")
-    def sign_out() -> JSONResponse:
+    def sign_out(request: Request) -> JSONResponse:
+        if accounts:
+            accounts.sign_out(request.cookies.get(COOKIE))
         response = JSONResponse({})
         response.delete_cookie(COOKIE)
         return response
 
+    if accounts:
+
+        @app.post("/api/join")
+        def send_link(typed: Email) -> dict:
+            accounts.send_link(typed.email)
+            return {}
+
+        @app.post("/api/password")
+        def choose_password(typed: NewPassword) -> JSONResponse:
+            return let_in(accounts.choose_password(typed.token, typed.password))
+
+        @app.delete("/api/account")
+        def delete_account(typed: Password, request: Request) -> JSONResponse:
+            accounts.delete(request.state.person, typed.password)
+            return sign_out(request)
+
     @app.get("/api/state")
-    def state() -> dict:
+    def state(request: Request, mine: Mine) -> dict:
         return {
-            "watches": store.overview(),
-            "alerts": store.recent_alerts(),
+            "account": {"email": request.state.person.email} if accounts else None,
+            "watches": mine.overview(),
+            "alerts": mine.recent_alerts(),
             "ai": {
                 "on": chat.claude.has_key,
                 "model": chat.claude.model,
@@ -201,7 +294,7 @@ def create_app(
             },
             "trips": google.has_key,  # whether flights, hotels and events can be searched
             "channels": settings.channels,
-            "login": login is not None,
+            "login": bool(login or accounts),
             "currency": settings.currency,
             "check_every_hours": settings.check_every_hours,
             "minutes_late": store.minutes_late(),
@@ -213,16 +306,16 @@ def create_app(
         }
 
     @app.get("/api/deals/now")
-    def look_at_deals_again() -> dict:
-        return deals_now()
+    def look_at_deals_again(mine: Mine) -> dict:
+        return deals_now(mine)
 
     @app.get("/api/turned-down")
-    def turned_down() -> list[dict]:
-        return store.turned_down()
+    def turned_down(mine: Mine) -> list[dict]:
+        return mine.turned_down()
 
     @app.get("/api/activity")
-    def activity() -> list[dict]:
-        return store.recent_runs(limit=40)
+    def activity(mine: Mine) -> list[dict]:
+        return mine.recent_runs(limit=40)
 
     # --- watches ------------------------------------------------------------------
 
@@ -232,7 +325,7 @@ def create_app(
         wish = understand(sentence.text)
         return {**vars(wish), "title": wish.title}
 
-    @app.post("/api/links/read")
+    @app.post("/api/links/read", dependencies=slow)
     def look_at_link(wanted: Link) -> dict:
         found = read_link(wanted.link, fetcher)
         if isinstance(found, SearchTrip):
@@ -248,63 +341,64 @@ def create_app(
             "picture": found.picture,
         }
 
-    @app.post("/api/look")
+    @app.post("/api/look", dependencies=slow)
     def look(wanted: StartWatch) -> StreamingResponse:
         """What it costs now in every shop, before anyone watches it."""
         return Answer(_as_lines(preview.live(as_first_look(wanted, settings))))
 
-    @app.post("/api/watches")
-    def add(wanted: StartWatch) -> dict:
-        return {"id": start_watch(wanted, store, fetcher, settings).id}
+    @app.post("/api/watches", dependencies=slow)
+    def add(wanted: StartWatch, mine: Mine) -> dict:
+        return {"id": start_watch(wanted, mine, fetcher, settings).id}
 
-    @app.post("/api/trips")
-    def add_trip(wanted: StartTrip) -> dict:
-        return {"id": start_trip(wanted, store, google, settings).id}
+    @app.post("/api/trips", dependencies=slow)
+    def add_trip(wanted: StartTrip, mine: Mine) -> dict:
+        return {"id": start_trip(wanted, mine, google, settings).id}
 
     @app.get("/api/watches/{watch_id}")
-    def details(watch_id: int) -> dict:
-        store.get_watch(watch_id)
-        prices = store.price_history(watch_id)
+    def details(watch_id: int, mine: Mine) -> dict:
+        mine.get_watch(watch_id)  # refuses someone else's, and has to come first
+        prices = mine.price_history(watch_id)
         return {
-            "decisions": store.recent_decisions(watch_id, limit=20),
+            "decisions": mine.recent_decisions(watch_id, limit=20),
             "prices": prices,
             "usual": usual_price(prices),
             "lowest": lowest_price(prices),
-            "pages": store.followed_pages(watch_id),
-            "runs": store.recent_runs(watch_id, limit=8),
+            "pages": mine.followed_pages(watch_id),
+            "runs": mine.recent_runs(watch_id, limit=8),
         }
 
     @app.patch("/api/watches/{watch_id}")
-    def change(watch_id: int, changes: dict) -> dict:
+    def change(watch_id: int, changes: dict, mine: Mine) -> dict:
         nothing = dict.fromkeys(ChangeWatch.model_fields) | {"details": [], "avoid": []}
         wanted = ChangeWatch(**(nothing | changes | {"watch": watch_id}))
-        change_watch(wanted, store, settings, clears=set(changes))
+        change_watch(wanted, mine, settings, clears=set(changes))
         return {"id": watch_id}
 
-    @app.post("/api/watches/{watch_id}/check")
-    def check_now(watch_id: int) -> dict:
-        return {"id": store.check_now(watch_id).id}
+    @app.post("/api/watches/{watch_id}/check", dependencies=slow)
+    def check_now(watch_id: int, mine: Mine) -> dict:
+        return {"id": mine.check_now(watch_id).id}
 
     @app.post("/api/alerts/read")
-    def seen() -> dict:
-        store.mark_alerts_read()
+    def seen(mine: Mine) -> dict:
+        mine.mark_alerts_read()
         return {}
 
     # --- the chat -----------------------------------------------------------------
 
     @app.get("/api/chat")
-    def chat_so_far() -> list[dict]:
-        return store.chat_messages()
+    def chat_so_far(mine: Mine) -> list[dict]:
+        return mine.chat_messages()
 
-    @app.post("/api/chat")
-    def say(message: Message) -> StreamingResponse:
-        return Answer(_as_lines(chat.send(message.text)))
+    @app.post("/api/chat", dependencies=slow)
+    def say(message: Message, mine: Mine) -> StreamingResponse:
+        return Answer(_as_lines(chat.of(mine).send(message.text)))
 
     @app.delete("/api/chat")
-    def clear_chat() -> dict:
-        store.clear_chat()
+    def clear_chat(mine: Mine) -> dict:
+        mine.clear_chat()
         return {}
 
-    app.include_router(practice_shop())
+    if not accounts:  # or anyone could write on a page that everyone can read
+        app.include_router(practice_shop())
     app.mount("/static", StaticFiles(directory=str(STATIC)))
     return app

@@ -56,7 +56,7 @@ The [free plan](https://serpapi.com/pricing) has 250 searches a month. Tipoff lo
 
 ### Put it on the internet
 
-Tipoff is for one person, so it has one password. On a server or a host that runs containers, set these two:
+Either you use it alone, behind one password, or people [sign up](#let-people-sign-up). On a server or a host that runs containers, set these two:
 
 | | |
 |---|---|
@@ -65,7 +65,7 @@ Tipoff is for one person, so it has one password. On a server or a host that run
 
 Visitors see a page about Tipoff. Everything else is behind the password.
 
-With an address but no password, it refuses to start. A host with one container can run both parts in it: `tipoff all`. One without a database next to it also needs `TIPOFF_DATABASE_URL`.
+With an address but neither a password nor accounts, it refuses to start. A host with one container can run both parts in it: `tipoff all`. One without a database next to it also needs `TIPOFF_DATABASE_URL`.
 
 #### For free
 
@@ -86,6 +86,40 @@ The page runs on [Render](https://render.com), the database on [Neon](https://ne
    ```
 
 Keys for the AI, SerpApi and Telegram go in both places: as secrets on GitHub, and under Environment on Render. In a public repository, GitHub stops the schedule after 60 days without a change.
+
+#### Let people sign up
+
+Everyone signs up with their email address and a password, and gets watches, alerts and a chat that nobody else can see. Tipoff emails them a link to choose the password, so it needs a way to send email. Free hosts often block mail servers, so this uses [Brevo](https://www.brevo.com), whose free plan sends 300 emails a day.
+
+1. **Brevo:** make an account, add the address your emails should come from as a sender, and create an API key.
+2. **Render:** under Environment, add these four. `TIPOFF_PASSWORD` no longer does anything.
+
+   | | |
+   |---|---|
+   | `TIPOFF_ACCOUNTS` | `true` |
+   | `TIPOFF_BREVO_KEY` | The key |
+   | `TIPOFF_EMAIL_FROM` | The sender's address |
+   | `TIPOFF_OWNER_EMAIL` | Your own address. When you sign up with it, the watches from before become yours |
+
+3. **GitHub:** the checks send the alerts, so they need the same things:
+
+   ```bash
+   gh secret set TIPOFF_BREVO_KEY
+   ```
+
+   ```bash
+   gh secret set TIPOFF_EMAIL_FROM
+   ```
+
+   ```bash
+   gh variable set TIPOFF_ADDRESS
+   ```
+
+   ```bash
+   gh variable set TIPOFF_ACCOUNTS --body true
+   ```
+
+There's room for 100 people with 10 watches each. `TIPOFF_MOST_PEOPLE` changes the first number. Limits on the AI and on SerpApi count for everyone together. The page at `/privacy` names the services above, so change it if you use others.
 
 ### Work on the code
 
@@ -185,4 +219,4 @@ They use a real Postgres, and stand-ins for Claude, Google, the shops, Telegram 
 - **See every offer.** Shopify's search returns its 20 best matches.
 - **Chart prices from small shops.** Shopify's rules don't allow keeping them. Big shops, pasted links, flights and named hotels get a chart.
 - **Check while your computer is asleep.** It catches up when it wakes. On a server, it never sleeps.
-- **Serve several people.** It has one password and no accounts, and it searches with Shopify's example profile, which is meant for trying things out.
+- **Serve a crowd.** It searches with Shopify's example profile, which is meant for trying things out, so ask Shopify first. The free plans it runs on are small, too.

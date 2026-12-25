@@ -29,6 +29,7 @@ const SAYS = {
   link: { price: "Leave it empty to hear about any real drop.", wants: "Only in size 9" },
 };
 const NEEDS_KEY = "This search needs a free SerpApi key in the .env file. The README shows how.";
+const NOT_YET = "This Tipoff only searches for products so far. For an event, you can paste the link of its page.";
 
 /** "shop.com/lamp" and "https://shop.com/lamp" are links. "iPhone 17 Pro" isn't. */
 function asLink(words) {
@@ -92,7 +93,9 @@ function begin(latest, watch) {
   showTokens();
   problem("");
   for (const box of form.channel) box.disabled = !state.channels.includes(box.value);
-  $("channel-hint").hidden = state.channels.length === 3;
+  $("channel-hint").hidden = state.channels.length === 3 || Boolean(state.account);
+  $("by-telegram").hidden = Boolean(state.account);
+  if (state.account) for (const box of form.channel) box.checked = !box.disabled; // nobody keeps a website open for days
   $("wants").hidden = !state.ai.on; // only the AI can read it
   $("kinds").hidden = Boolean(watch);
   setText($("currency"), sign(watch?.currency ?? state.currency));
@@ -159,7 +162,7 @@ function showParts() {
   $("price-hint").hidden = !says.price;
   setText($("price-hint"), part === "link" && kind === "event" ? "Leave it empty to hear when tickets go on sale or get cheaper." : says.price ?? "");
   $("needs-key").hidden = state.trips || part === "link" || kind === "shopping";
-  setText($("needs-key"), kind === "event" ? `${NEEDS_KEY} Pasted event pages work without it.` : NEEDS_KEY);
+  setText($("needs-key"), state.account ? NOT_YET : kind === "event" ? `${NEEDS_KEY} Pasted event pages work without it.` : NEEDS_KEY);
 
   const counted = part !== "link" && kind !== "shopping"; // searches are limited, so not every hour
   for (const option of form.hours.options) option.disabled = option.hidden = counted && Number(option.value) < 12;

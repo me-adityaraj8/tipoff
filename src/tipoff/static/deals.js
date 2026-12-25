@@ -82,7 +82,7 @@ export function showDeals(state, refresh) {
         el("button", { class: "button ghost small", type: "button", onclick: seen }, icon("check"), "Mark as seen")),
       el("div", { class: "deals" }, ...deals.map((deal) => card(deal, state)))),
     closest(state, deals),
-    !state.watches.length && practice(),
+    !state.watches.length && !state.account && practice(),
     old.length > 0 && el("section", { class: "block" }, el("h2", {}, "Earlier deals"),
       el("ul", { class: "list" }, ...old.flatMap(earlier).slice(0, 12))));
 

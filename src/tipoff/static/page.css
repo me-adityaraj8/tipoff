@@ -445,6 +445,9 @@ td:last-child, th:last-child { text-align: right; }
 }
 @media (max-width: 40rem) {
   .worker .words { display: none; }
+  .side { flex-wrap: nowrap; }
+  .side-foot { min-width: 0; }
+  .me { min-width: 0; }
   #open-form .words { display: none; }
   .deal { grid-template-columns: 5.5rem minmax(0, 1fr); gap: 0 1rem; padding: 1rem; }
   .deal > .photo { width: 5.5rem; height: 5.5rem; }
@@ -492,3 +495,19 @@ td:last-child, th:last-child { text-align: right; }
 .door form { display: grid; gap: .75rem; margin-top: 1.5rem; }
 .door .button { min-height: 2.5rem; }
 .door .trouble:empty { display: none; }
+.door form .fine { margin: 0; color: var(--soft); }
+.door form a, .reading main a { color: var(--ink); }
+.door.reading { grid-template-columns: minmax(0, 40rem); }
+.reading h2 { margin: 1.75rem 0 .5rem; font-size: 1rem; }
+.reading main ul { display: grid; gap: .375rem; padding-left: 1.125rem; list-style: disc; }
+.reading main p + p { margin-top: .75rem; }
+
+/* --- the account --- */
+.me { display: block; overflow: hidden; padding-inline: .5rem; color: var(--soft); font-size: .8125rem; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.me[aria-current], .me:hover { color: var(--ink); }
+.narrow { max-width: 26rem; }
+.narrow form, .narrow > p { margin-top: .75rem; }
+.narrow form { display: grid; justify-items: start; gap: .75rem; }
+.narrow .field { width: 100%; }
+.narrow .lead a { color: var(--ink); }
+.button.danger { color: var(--bad); }

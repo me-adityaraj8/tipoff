@@ -37,11 +37,11 @@ def web(claude, store, shops, settings):
     return open_page(claude, store, shops, settings)
 
 
-def open_page(claude, store, shops, settings, google=None) -> TestClient:
+def open_page(claude, store, shops, settings, google=None, accounts=None) -> TestClient:
     google = google or shops.google
     chat = Chat(claude, store, shops.catalog, shops.fetcher, google, settings)
     deals_now, preview = DealsNow(store, shops.catalog), Preview(shops.finder(store))
-    app = create_app(store, chat, deals_now, preview, shops.fetcher, google, settings)
+    app = create_app(store, chat, deals_now, preview, shops.fetcher, google, settings, accounts)
     return TestClient(app, base_url=HOME)
 
 

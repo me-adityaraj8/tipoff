@@ -4,6 +4,7 @@ Every message is a fresh run of the agent. It keeps no hidden memory: what it kn
 in the chat and your current watches, both read from the database each time.
 """
 
+import copy
 import json
 import threading
 from collections.abc import Iterator
@@ -99,12 +100,21 @@ class Chat:
         self.fetcher = fetcher
         self.google = google
         self.settings = settings
-        self._busy = threading.Lock()
+        self._busy: set[int | None] = set()  # the people who are waiting for an answer
+        self._lock = threading.Lock()
+
+    def of(self, store: Store) -> "Chat":
+        """The same agent, but only with one person's watches and messages."""
+        theirs = copy.copy(self)
+        theirs.store = store
+        return theirs
 
     def send(self, text: str) -> Iterator[dict]:
         """Yield {"step": ...} while it works, then {"answer": ...}. Raises AgentError if it can't answer."""
-        if not self._busy.acquire(blocking=False):
-            raise AgentError("I'm still working on your last message.")
+        with self._lock:
+            if self.store.person in self._busy:
+                raise AgentError("I'm still working on your last message.")
+            self._busy.add(self.store.person)
         try:
             before = self.store.chat_messages()
             sent = " ".join([m["text"] for m in before if m["role"] == "person"] + [text])
@@ -118,7 +128,7 @@ class Chat:
                     self.store.save_chat_turn(text, event.text, steps)
                     yield {"answer": event.text}
         finally:
-            self._busy.release()
+            self._busy.discard(self.store.person)
 
     def _opening(self, before: list[dict], text: str) -> str:
         known = {
