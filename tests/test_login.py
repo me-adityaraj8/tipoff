@@ -44,7 +44,22 @@ def test_nothing_private_shows_before_you_sign_in(web):
     for path in ("/api/watches", "/api/chat", "/api/look", "/api/links/read"):
         assert web.post(path, json={}).status_code == 401
     assert web.put("/practice/lamp", json={}).status_code == 401
-    assert "login.js" in web.get("/").text
+    assert "page.js" not in web.get("/").text
+
+
+def test_visitors_see_what_tipoff_is_and_where_to_sign_in(web):
+    assert "landing.js" in web.get("/").text
+    assert 'href="/login"' in web.get("/").text
+    assert "login.js" in web.get("/login").text
+
+
+def test_the_login_page_steps_aside_once_you_are_in(web, claude, store, shops):
+    sign_in(web)
+    answer = web.get("/login", follow_redirects=False)
+    assert (answer.status_code, answer.headers["location"]) == (303, "/")
+
+    without_password = open_page(claude, store, shops, Settings(_env_file=None))
+    assert without_password.get("/login", follow_redirects=False).headers["location"] == "/"
 
 
 def test_the_password_opens_the_page_and_a_wrong_one_does_not(web):

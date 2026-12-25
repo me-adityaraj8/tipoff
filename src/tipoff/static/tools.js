@@ -33,9 +33,9 @@ export function show(box, ...children) {
   if (focused >= 0) reachable()[focused]?.focus({ preventScroll: true });
 }
 
-/** The login ran out, or the password changed. The page's address now shows the login. */
+/** The login ran out, or the password changed. Signing in again comes back to the same view. */
 function checkLogin(response) {
-  if (response.status === 401) location.reload();
+  if (response.status === 401) location.replace(`/login${location.hash}`);
 }
 
 /** The answer arrives as lines of JSON, one for each step. */

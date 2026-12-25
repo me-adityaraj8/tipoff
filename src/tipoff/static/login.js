@@ -1,4 +1,4 @@
-// The login: sends the password, then shows the page that needed it.
+// The login: sends the password, then opens the view that needed it.
 
 const form = document.getElementById("login");
 const wrong = document.getElementById("wrong");
@@ -14,7 +14,7 @@ form.addEventListener("submit", async (event) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ password: form.password.value }),
     });
-    if (response.ok) return location.reload();
+    if (response.ok) return location.replace(`/${location.hash}`);
     const answer = await response.json().catch(() => ({}));
     wrong.textContent = (answer.error ?? "Something went wrong inside Tipoff.").replace("'", "’");
     form.password.select();

@@ -1,0 +1,135 @@
+/* The page for people who haven't signed in. Colours, buttons, evidence and price bars come from page.css. */
+
+.landing { display: block; padding: 0; background: var(--panel); font-size: 1rem; }
+.landing main { margin: 0; border: 0; border-radius: 0; background: none; }
+.top, .landing section, .landing footer { max-width: 74rem; margin-inline: auto; padding-inline: 2rem; }
+.landing section { scroll-margin-top: 1rem; }
+.landing h2 { font-size: clamp(1.625rem, 1.3rem + 1.2vw, 2.125rem); line-height: 1.12; letter-spacing: -.032em; }
+.landing h3 { font-size: 1.0625rem; letter-spacing: -.012em; }
+.landing .lead { margin-top: 0; }
+
+.top { display: flex; align-items: center; gap: 2rem; padding-block: 1.125rem; }
+.top .wordmark { padding: 0; font-size: 1.125rem; }
+.top .mark { width: 1.75rem; height: 1.75rem; }
+.top nav { display: flex; gap: 1.75rem; margin-left: auto; }
+.top nav a { color: var(--soft); font-size: .9375rem; text-decoration: none; transition: color .15s; }
+@media (hover: hover) { .top nav a:hover { color: var(--ink); } }
+
+/* --- the promise, and a round to try ------------------------------------------- */
+
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 34.5rem); align-items: center; gap: 3.5rem; padding-block: 4.5rem 6.5rem; }
+.pitch h1 { font-size: clamp(2.5rem, 1.6rem + 3.1vw, 3.75rem); line-height: 1.02; letter-spacing: -.045em; }
+.pitch .lead { max-width: 34rem; margin-top: 1.375rem; font-size: 1.1875rem; line-height: 1.5; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 2rem; }
+.actions .button { min-height: 2.875rem; padding-inline: 1.25rem; border-radius: .625rem; }
+
+.game { padding: 1.25rem; border-radius: 1.25rem; background: var(--shell); }
+.game-head { padding: .25rem .5rem 1rem; }
+.landing .game h2 { margin-top: .75rem; font-size: 1.25rem; line-height: 1.25; letter-spacing: -.02em; }
+.wish { width: fit-content; padding: .25rem .625rem; border-radius: .4375rem; background: var(--blue-fill); color: var(--blue); font-size: .9375rem; font-weight: 500; }
+.game ul { display: grid; gap: .5rem; }
+.game > .fine { padding: .875rem .5rem 0; }
+.pick {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .125rem 1rem; width: 100%; padding: .8125rem 1rem;
+  border: 1px solid var(--line); border-radius: .75rem; background: var(--raised); color: var(--ink);
+  font: inherit; font-size: .9375rem; text-align: left; cursor: pointer;
+  transition: border-color .15s, background-color .25s, opacity .25s, scale .14s var(--out);
+}
+.pick:active { scale: .985; }
+.pick .title { font-weight: 550; }
+.pick .amount { font-weight: 620; }
+.pick .about { display: grid; grid-column: 1 / -1; font-size: .8125rem; }
+.pick .about > * { grid-area: 1 / 1; transition: opacity .25s; } /* both keep their place, so nothing jumps */
+.pick .under { color: var(--soft); }
+.pick .says { visibility: hidden; opacity: 0; }
+.pick .verdict { display: none; }
+@media (hover: hover) { .game:not(.over) .pick:hover { border-color: var(--edge); } }
+
+.over .pick { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: .75rem; cursor: default; scale: none; }
+.over .pick .about { grid-column: 2 / -1; }
+.over .pick .under { visibility: hidden; opacity: 0; }
+.over .pick .says { visibility: visible; opacity: 1; }
+.over .pick .verdict { display: grid; place-items: center; width: 1.375rem; height: 1.375rem; border-radius: 50%; background: var(--bad-fill); color: var(--bad); }
+.over .verdict .icon { width: .875rem; height: .875rem; stroke-width: 2.75; }
+.over .pick[data-real] { border-color: var(--good); }
+.over .pick[data-real] .verdict { background: var(--good-fill); color: var(--good); }
+.over .yours { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+/* --- the app ------------------------------------------------------------------------ */
+
+.shot { padding-bottom: 7rem; }
+.shot img { display: block; width: 100%; height: auto; border-radius: 1rem; box-shadow: var(--float); }
+.shot .fine { margin-top: 1rem; text-align: center; }
+
+/* --- what an alert looks like ---------------------------------------------------- */
+
+.proof { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); align-items: start; gap: 4rem; padding-block: 0 7rem; }
+.said { display: grid; gap: 1rem; }
+.alert { border: 1px solid var(--line); border-radius: 1rem; background: var(--raised); }
+.alert-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 17rem); gap: 2rem; padding: 1.5rem; }
+.alert .price-line .amount { font-size: 2.25rem; }
+.alert .price-line + p { margin-top: .5rem; }
+.alert .bars { align-content: center; font-size: .875rem; }
+.alert .bars li:nth-child(1) .bar { width: 80.9%; } /* of ₹54,990, so their lengths are honest */
+.alert .bars li:nth-child(2) .bar { width: 90.9%; }
+.alert .bars li:nth-child(3) .bar { width: 96.4%; }
+.alert-why { padding: 1.25rem 1.5rem 1.5rem; border-top: 1px solid var(--line); font-size: .9375rem; }
+.alert-why .fine { margin-left: .375rem; font-weight: 400; }
+.alert-why .evidence { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem 2rem; margin-top: .875rem; }
+
+/* --- a heading on the left, the details on the right ------------------------------- */
+
+.split { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: 1.5rem 4rem; padding-block: 0 7rem; }
+.split > :not(h2) { grid-column: 2; }
+.aside-note { max-width: 62ch; color: var(--soft); text-wrap: pretty; }
+.stages { counter-reset: stage; }
+.stages li { display: grid; grid-template-columns: 2rem 6rem minmax(0, 1fr); padding-block: 1.125rem; border-bottom: 1px solid var(--line); counter-increment: stage; }
+.stages li::before { content: counter(stage); color: var(--soft); font-variant-numeric: tabular-nums; }
+.stages li:first-child, .kinds li:first-child { padding-top: .25rem; }
+.stages p { max-width: 62ch; text-wrap: pretty; }
+.kinds li { display: grid; grid-template-columns: 2rem 6rem minmax(0, 1fr); gap: .125rem 0; padding-block: 1.125rem; border-bottom: 1px solid var(--line); }
+.kinds .icon { width: 1.25rem; height: 1.25rem; margin-top: .1875rem; color: var(--soft); }
+.kinds .example { font-weight: 500; }
+.kinds .lead { grid-column: 3; }
+
+.score { display: grid; gap: 1.75rem; }
+.score .lead { max-width: 62ch; }
+.score dl { display: grid; gap: 1.25rem; }
+.score dl > div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); align-items: baseline; }
+.score dt { font-weight: 500; }
+.score dd strong { font-size: 1.75rem; font-weight: 620; letter-spacing: -.032em; font-variant-numeric: tabular-nums; }
+.score .bar { height: .75rem; margin-top: .375rem; border-radius: .125rem .25rem .25rem .125rem; }
+.plain .bar { background: light-dark(#c9ced5, #474c54); }
+.ours .bar { width: calc(100% * 8 / 23); background: var(--good); }
+
+.landing footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 2rem; padding-block: 1.75rem calc(1.75rem + env(safe-area-inset-bottom)); color: var(--soft); font-size: .9375rem; }
+
+/* --- smaller windows ----------------------------------------------------------------- */
+
+@media (max-width: 68rem) {
+  .hero, .proof, .split { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; }
+  .hero { padding-block: 3rem 5rem; }
+  .proof, .split { gap: 1.75rem; }
+  .shot, .proof, .split { padding-bottom: 5rem; }
+  .split > :not(h2) { grid-column: 1; }
+  .pitch .lead, .said { max-width: 40rem; }
+}
+@media (max-width: 40rem) {
+  .top, .landing section, .landing footer { padding-inline: 1.125rem; }
+  .top { justify-content: space-between; }
+  .top nav { display: none; }
+  .hero { gap: 2.25rem; padding-block: 1.75rem 4rem; }
+  .pitch .lead { font-size: 1.0625rem; }
+  .game { margin-inline: -.375rem; padding: .875rem; }
+  .landing .game h2 { min-height: 2lh; }
+  .actions .main { flex: 1; }
+  .actions .ghost { display: none; }
+  .alert-top { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; padding: 1.125rem; }
+  .alert-why { padding: 1.125rem; }
+  .alert-why .evidence { grid-template-columns: minmax(0, 1fr); }
+  .shot { overflow: hidden; }
+  .shot img { width: 46rem; max-width: none; border-radius: .75rem; } /* the left part, large enough to read */
+  .stages li, .kinds li { grid-template-columns: 1.75rem minmax(0, 1fr); }
+  .stages p, .kinds .example, .kinds .lead { grid-column: 2; }
+  .score dl > div { grid-template-columns: minmax(0, 1fr); }
+}

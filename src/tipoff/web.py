@@ -9,7 +9,7 @@ from typing import Annotated
 import psycopg
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints, ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -117,10 +117,12 @@ def create_app(
         safe_headers["Strict-Transport-Security"] = "max-age=31536000"  # browsers then insist on encryption
 
     def is_open(request: Request) -> bool:
-        """Whether someone who hasn't signed in may see it: the login, and what anyone can read on GitHub."""
+        """Whether someone who hasn't signed in may see it: the public pages and their files."""
         path = request.url.path
         reading = request.method in ("GET", "HEAD")
-        return path == "/api/login" or (reading and (path in ("/", LAMP) or path.startswith("/static/")))
+        return path == "/api/login" or (
+            reading and (path in ("/", "/login", LAMP) or path.startswith("/static/"))
+        )
 
     def signed_in(request: Request) -> bool:
         return login is None or login.knows(request.cookies.get(COOKIE))
@@ -163,7 +165,11 @@ def create_app(
 
     @app.get("/")
     def page(request: Request) -> FileResponse:
-        return FileResponse(STATIC / ("index.html" if signed_in(request) else "login.html"))
+        return FileResponse(STATIC / ("index.html" if signed_in(request) else "landing.html"))
+
+    @app.get("/login")
+    def login_page(request: Request) -> Response:
+        return RedirectResponse("/", 303) if signed_in(request) else FileResponse(STATIC / "login.html")
 
     @app.post("/api/login")
     def sign_in(typed: Password) -> JSONResponse:

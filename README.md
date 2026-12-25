@@ -63,6 +63,8 @@ Tipoff is for one person, so it has one password. On a server or a host that run
 | `TIPOFF_ADDRESS` | Where people reach it, such as `https://tipoff.example.com`. It has to be https |
 | `TIPOFF_PASSWORD` | At least 12 characters |
 
+Visitors see a page about Tipoff. Everything else is behind the password.
+
 With an address but no password, it refuses to start. A host with one container can run both parts in it: `tipoff all`. One without a database next to it also needs `TIPOFF_DATABASE_URL`.
 
 #### For free
