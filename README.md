@@ -15,7 +15,7 @@
 
 ![Render](https://img.shields.io/badge/Render-D6336C?style=for-the-badge&logo=render&logoColor=white) ![Neon](https://img.shields.io/badge/Neon-00E599?style=for-the-badge&logo=neon&logoColor=black) ![Telegram](https://img.shields.io/badge/Telegram-26A5E4?style=for-the-badge&logo=telegram&logoColor=white) ![Brevo](https://img.shields.io/badge/Brevo-0B996E?style=for-the-badge&logo=brevo&logoColor=white)
 
-[**Try it live**](https://tipoff-60qi.onrender.com) &nbsp;•&nbsp; [Run it yourself](#run-it-yourself) &nbsp;•&nbsp; [How it works](#how-it-works) &nbsp;•&nbsp; [Results](#results) &nbsp;•&nbsp; [Design notes](docs/design.md)
+[**Try it live**](https://me-adityaraj8.github.io/tipoff/) &nbsp;•&nbsp; [Run it yourself](#run-it-yourself) &nbsp;•&nbsp; [How it works](#how-it-works) &nbsp;•&nbsp; [Results](#results) &nbsp;•&nbsp; [Design notes](docs/design.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="src/tipoff/static/app-dark.webp">

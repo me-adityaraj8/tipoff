@@ -13,7 +13,7 @@ With an address but neither a password nor accounts, it refuses to start. A host
 
 ## For free
 
-The page runs on [Render](https://render.com), the database on [Neon](https://neon.com), and GitHub does the checks every two hours. Render's free plan sleeps after 15 quiet minutes, so the first visit takes about a minute. The checks don't need it.
+The page runs on [Render](https://render.com), the database on [Neon](https://neon.com), and GitHub does the checks every two hours. Render's free plan sleeps after 15 quiet minutes, and the next visitor can get a 502 error while it wakes up. The [front page](#a-front-page-that-never-sleeps) hides that. The checks don't need Render.
 
 1. **Neon:** make a project, near Singapore if you can, and copy its connection string. It's a password, so don't share it.
 2. **GitHub:** save it for the scheduled checks. This asks for it without showing it:
@@ -30,6 +30,22 @@ The page runs on [Render](https://render.com), the database on [Neon](https://ne
    ```
 
 Keys for the AI, SerpApi and Telegram go in both places: as secrets on GitHub, and under Environment on Render. In a public repository, GitHub stops the schedule after 60 days without a change.
+
+## A front page that never sleeps
+
+GitHub Pages can show the landing page, even while Render sleeps. The page wakes Tipoff in the background, and a click on "Get started" waits until it's up. Share this page's address, not Render's. Opening Render's own address can still show the error.
+
+```bash
+gh variable set TIPOFF_ADDRESS
+```
+
+Then, on GitHub, open Settings, Pages, and choose "GitHub Actions" as the source. [front.yml](../.github/workflows/front.yml) builds the page from the same files whenever they change. To start it by hand:
+
+```bash
+gh workflow run front.yml
+```
+
+A regular ping would also keep Render awake, but Tipoff then keeps the database awake too, and Neon's free hours run out before the month does.
 
 ## Let people sign up
 

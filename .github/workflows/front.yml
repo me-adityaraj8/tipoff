@@ -1,0 +1,38 @@
+name: Front page
+
+# The landing page on GitHub Pages, which never sleeps. It wakes Tipoff while people read. It needs:
+#   gh variable set TIPOFF_ADDRESS
+# and, under Settings, Pages, "GitHub Actions" as the source.
+on:
+  push:
+    branches: [main]
+    paths: [front/**, src/tipoff/static/**, .github/workflows/front.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency: front
+
+jobs:
+  front:
+    if: vars.TIPOFF_ADDRESS != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    env:
+      TIPOFF_ADDRESS: ${{ vars.TIPOFF_ADDRESS }}
+      TIPOFF_ACCOUNTS: ${{ vars.TIPOFF_ACCOUNTS }}
+      TIPOFF_TRIPS: ${{ secrets.TIPOFF_SERPAPI_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 front/build_front.py site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: pages
+        uses: actions/deploy-pages@v5

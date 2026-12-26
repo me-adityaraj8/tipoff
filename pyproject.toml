@@ -29,7 +29,7 @@ packages = ["src/tipoff"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["evals"]
+pythonpath = ["evals", "front"]
 addopts = "-q -n 4 --dist worksteal"
 filterwarnings = ["error::pytest.PytestUnhandledThreadExceptionWarning"]
 
