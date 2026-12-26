@@ -1,5 +1,6 @@
 """The queue, the lock, and saving a check: the parts that must not lose or repeat an alert."""
 
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
@@ -424,9 +425,20 @@ def test_recent_decisions_show_the_newest_first_with_reasons(store):
     assert len(store.recent_decisions(watch.id, limit=1)) == 1
 
 
-def test_a_database_that_paused_and_came_back_goes_unnoticed(store):
+@pytest.mark.parametrize("busy", [1, 6], ids=["one connection", "after a busy moment"])
+def test_a_database_that_paused_and_came_back_goes_unnoticed(store, busy):
     """Free databases pause when nobody asks them anything, and close every connection."""
     store.add_watch(described())
+    all_at_once = threading.Barrier(busy, timeout=PATIENCE)
+
+    def ask():
+        with store.pool.connection() as conn:
+            conn.execute("SELECT 1")
+            all_at_once.wait()
+
+    with ThreadPoolExecutor(busy) as pool:
+        for asked in [pool.submit(ask) for _ in range(busy)]:
+            asked.result()
     with psycopg.connect(f"{SERVER}/{TEST_DB}") as outside:
         outside.execute(
             "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "

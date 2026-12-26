@@ -9,7 +9,11 @@
 
 **An AI agent that watches prices and speaks up only when a deal is real.**
 
-[![Tests](https://github.com/me-adityaraj8/tipoff/actions/workflows/tests.yml/badge.svg)](https://github.com/me-adityaraj8/tipoff/actions/workflows/tests.yml) ![Python 3.12+](https://img.shields.io/badge/Python-3.12+-0b7a45) ![FastAPI](https://img.shields.io/badge/FastAPI-0b7a45) ![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-0b7a45) ![Docker](https://img.shields.io/badge/Docker-0b7a45)
+[![Tests](https://img.shields.io/github/actions/workflow/status/me-adityaraj8/tipoff/tests.yml?branch=main&style=for-the-badge&label=tests&logo=github&color=2EA043)](https://github.com/me-adityaraj8/tipoff/actions/workflows/tests.yml) ![Python 3.12+](https://img.shields.io/badge/Python%203.12%2B-3776AB?style=for-the-badge&logo=python&logoColor=white) ![LangGraph](https://img.shields.io/badge/LangGraph-E5484D?style=for-the-badge&logo=langgraph&logoColor=white) ![LangChain](https://img.shields.io/badge/LangChain-0E9F6E?style=for-the-badge&logo=langchain&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white) ![Pydantic](https://img.shields.io/badge/Pydantic-E92063?style=for-the-badge&logo=pydantic&logoColor=white)
+
+![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL%2017-4169E1?style=for-the-badge&logo=postgresql&logoColor=white) ![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white) ![HTML, CSS, JS](https://img.shields.io/badge/HTML%2C%20CSS%2C%20JS-E34F26?style=for-the-badge&logo=html5&logoColor=white) ![pytest](https://img.shields.io/badge/pytest-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white) ![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)
+
+![Render](https://img.shields.io/badge/Render-D6336C?style=for-the-badge&logo=render&logoColor=white) ![Neon](https://img.shields.io/badge/Neon-00E599?style=for-the-badge&logo=neon&logoColor=black) ![Telegram](https://img.shields.io/badge/Telegram-26A5E4?style=for-the-badge&logo=telegram&logoColor=white) ![Brevo](https://img.shields.io/badge/Brevo-0B996E?style=for-the-badge&logo=brevo&logoColor=white)
 
 [**Try it live**](https://tipoff-60qi.onrender.com) &nbsp;•&nbsp; [Run it yourself](#run-it-yourself) &nbsp;•&nbsp; [How it works](#how-it-works) &nbsp;•&nbsp; [Results](#results) &nbsp;•&nbsp; [Design notes](docs/design.md)
 
@@ -67,6 +71,7 @@ Plain code decides whatever can be decided exactly: prices, limits, dates and st
 | Part | How it's built |
 |---|---|
 | **Agent loop without a framework** | About 200 lines in [`agent.py`](src/tipoff/agent.py): typed tools, structured answers, prompt caching, a step limit and a daily spending limit. The judge and the chat share it |
+| **A team of agents, with LangGraph** | In [`team.py`](src/tipoff/team.py), a planner decides what to look up, researchers work side by side, a judge decides, and a critic can send an approval back once. `TIPOFF_JUDGE=team` turns it on |
 | **Built for hostile listings** | Strangers write the listings, and some may try to trick the AI. The judge's tools can only read, and code checks its answer, so it can't approve a price over your limit or change a link |
 | **Postgres as the job queue** | Workers claim checks with `FOR UPDATE SKIP LOCKED` and a lock that runs out. If one crashes, another repeats the check. Decisions and their alert are saved in one transaction |
 | **Alerts that retry** | Each channel backs off on its own, so a Telegram outage doesn't delay or repeat an email |
@@ -83,9 +88,10 @@ The test set has 36 made-up listings, all within the shopper's price: 13 real de
 |---|:-:|:-:|:-:|
 | Comparing prices only | 23 | 0 | 13 of 36 |
 | **Tipoff's checks and rules** | **8** | **0** | **28 of 36** |
-| With the AI judge | not measured yet | | |
+| With the AI judge, one agent | not measured yet | | |
+| With the AI judge, a team | not measured yet | | |
 
-I wrote the listings myself, so they show how Tipoff handles traps I know about, not every trap there is. To repeat this for free, set up [the code](#work-on-the-code) and run `uv run evals/score.py`. With `--ai` it also scores the AI, which costs up to $3.
+I wrote the listings myself, so they show how Tipoff handles traps I know about, not every trap there is. To repeat this for free, set up [the code](#work-on-the-code) and run `uv run evals/score.py`. With `--ai` it also scores both AI judges, and shows what each one costs. It stops at $3.
 
 ## Run it yourself
 
@@ -136,6 +142,7 @@ The tests use a real Postgres, and stand-ins for Claude, Google, the shops, Tele
 | `matching.py`, `evidence.py`, `investigate.py` | The checks on one listing, and what each of them found |
 | `drops.py` | Price history: what's usual, what's a real drop, and what's news |
 | `agent.py`, `judge.py`, `chat.py` | The agent loop, and the two agents that use it |
+| `team.py` | The judge as a team of agents, built with LangGraph and LangChain |
 | `rules.py`, `trip_rules.py` | The simple rules that the judge has to beat |
 | `store.py` | The database, which is also the job queue |
 | `web.py`, `accounts.py`, `static/` | The page, and signing in |

@@ -62,7 +62,7 @@ class Tipoff:
 
         judge = RuleJudge()
         if self.claude.has_key:
-            judge = JudgeAgent(self.claude, catalog, fetcher)
+            judge = ai_judge(settings, self.claude, catalog, fetcher)
             self.store.reopen_what_rules_turned_down()
         big_shops = BigShops(self.store, fetcher, SHOPS if settings.big_shops else [])
         find = Finder(catalog, big_shops, google, fetcher)
@@ -94,6 +94,14 @@ class Tipoff:
 
     def sign_in(self) -> None:
         self.store.note_worker(f"{socket.gethostname()} {os.getpid()}")
+
+
+def ai_judge(settings: Settings, claude: Claude, catalog: Catalog, fetcher: Fetcher) -> JudgeAgent:
+    if settings.judge == "single":
+        return JudgeAgent(claude, catalog, fetcher)
+    from tipoff.team import JudgeTeam  # LangGraph is slow to load, so only the team loads it
+
+    return JudgeTeam(claude, catalog, fetcher)
 
 
 def claude_client(settings: Settings) -> "anthropic.Anthropic | None":

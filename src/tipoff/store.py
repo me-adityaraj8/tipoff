@@ -77,10 +77,19 @@ class Store:
             max_size=10,
             timeout=5,
             open=False,
-            check=ConnectionPool.check_connection,  # free databases pause, which cuts the connections
+            check=self._check_connection,
             kwargs={"row_factory": dict_row},
         )
         self.pool.open(wait=True)
+
+    def _check_connection(self, conn: psycopg.Connection) -> None:
+        """Free databases pause, which cuts every connection at once. The pool finds that out one by one and
+        waits longer each time, so replace all the dead ones as soon as the first turns up."""
+        try:
+            ConnectionPool.check_connection(conn)
+        except psycopg.OperationalError:
+            self.pool.check()
+            raise
 
     def of(self, person: int | None) -> "Store":
         """The same database, but only with what belongs to one person."""
