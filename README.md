@@ -9,7 +9,11 @@
 
 **An AI agent that watches prices and speaks up only when a deal is real.**
 
-[![Tests](https://github.com/me-adityaraj8/tipoff/actions/workflows/tests.yml/badge.svg)](https://github.com/me-adityaraj8/tipoff/actions/workflows/tests.yml) ![Python 3.12+](https://img.shields.io/badge/Python-3.12+-0b7a45) ![FastAPI](https://img.shields.io/badge/FastAPI-0b7a45) ![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-0b7a45) ![Docker](https://img.shields.io/badge/Docker-0b7a45)
+[![Tests](https://img.shields.io/github/actions/workflow/status/me-adityaraj8/tipoff/tests.yml?branch=main&style=for-the-badge&label=tests&logo=github&color=2EA043)](https://github.com/me-adityaraj8/tipoff/actions/workflows/tests.yml) ![Python 3.12+](https://img.shields.io/badge/Python%203.12%2B-3776AB?style=for-the-badge&logo=python&logoColor=white) ![LangGraph](https://img.shields.io/badge/LangGraph-E5484D?style=for-the-badge&logo=langgraph&logoColor=white) ![LangChain](https://img.shields.io/badge/LangChain-0E9F6E?style=for-the-badge&logo=langchain&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white) ![Pydantic](https://img.shields.io/badge/Pydantic-E92063?style=for-the-badge&logo=pydantic&logoColor=white)
+
+![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL%2017-4169E1?style=for-the-badge&logo=postgresql&logoColor=white) ![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white) ![HTML, CSS, JS](https://img.shields.io/badge/HTML%2C%20CSS%2C%20JS-E34F26?style=for-the-badge&logo=html5&logoColor=white) ![pytest](https://img.shields.io/badge/pytest-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white) ![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)
+
+![Render](https://img.shields.io/badge/Render-D6336C?style=for-the-badge&logo=render&logoColor=white) ![Neon](https://img.shields.io/badge/Neon-00E599?style=for-the-badge&logo=neon&logoColor=black) ![Telegram](https://img.shields.io/badge/Telegram-26A5E4?style=for-the-badge&logo=telegram&logoColor=white) ![Brevo](https://img.shields.io/badge/Brevo-0B996E?style=for-the-badge&logo=brevo&logoColor=white)
 
 [**Try it live**](https://tipoff-60qi.onrender.com) &nbsp;•&nbsp; [Run it yourself](#run-it-yourself) &nbsp;•&nbsp; [How it works](#how-it-works) &nbsp;•&nbsp; [Results](#results) &nbsp;•&nbsp; [Design notes](docs/design.md)
 
