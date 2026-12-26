@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Tipoff">
+<rect width="32" height="32" rx="8.5" fill="#f1f3f2"/>
+<path d="M6.5 10.5h7v6h7V19" fill="none" stroke="#0a0c0b" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="20.5" cy="23.75" r="2.5" fill="#00a35c"/>
+</svg>
