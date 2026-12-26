@@ -43,6 +43,7 @@ def stops(reason: str) -> dict:
 class PretendClaude:
     def __init__(self):
         self.turns: list = []
+        self.turns_for: dict[str, list] = {}
         self.requests: list[dict] = []
         self.refused: list[str] = []
         self.usage = {"input_tokens": 1000, "output_tokens": 100}
@@ -50,6 +51,14 @@ class PretendClaude:
 
     def will(self, *turns) -> None:
         self.turns += turns
+
+    def will_as(self, role: str, *turns) -> None:
+        """What to answer when the instructions contain these words. Agents that work side by side need it,
+        because nobody knows which of them asks first."""
+        self.turns_for.setdefault(role, []).extend(turns)
+
+    def asked_as(self, role: str) -> list[dict]:
+        return [request for request in self.requests if role in request.get("system", "")]
 
     @property
     def client(self) -> anthropic.Anthropic:
@@ -76,7 +85,8 @@ class PretendClaude:
             error = {"type": "error", "error": {"type": "invalid_request_error", "message": problem}}
             return httpx2.Response(400, json=error)
         self.requests.append(body)
-        turn = self.turns.pop(0)
+        roles = [turns for role, turns in self.turns_for.items() if turns and role in body.get("system", "")]
+        turn = (roles[0] if roles else self.turns).pop(0)
         if isinstance(turn, httpx2.Response):
             return turn
         if isinstance(turn, list):

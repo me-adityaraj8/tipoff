@@ -67,6 +67,7 @@ Plain code decides whatever can be decided exactly: prices, limits, dates and st
 | Part | How it's built |
 |---|---|
 | **Agent loop without a framework** | About 200 lines in [`agent.py`](src/tipoff/agent.py): typed tools, structured answers, prompt caching, a step limit and a daily spending limit. The judge and the chat share it |
+| **A team of agents, with LangGraph** | In [`team.py`](src/tipoff/team.py), a planner decides what to look up, researchers work side by side, a judge decides, and a critic can send an approval back once. `TIPOFF_JUDGE=team` turns it on |
 | **Built for hostile listings** | Strangers write the listings, and some may try to trick the AI. The judge's tools can only read, and code checks its answer, so it can't approve a price over your limit or change a link |
 | **Postgres as the job queue** | Workers claim checks with `FOR UPDATE SKIP LOCKED` and a lock that runs out. If one crashes, another repeats the check. Decisions and their alert are saved in one transaction |
 | **Alerts that retry** | Each channel backs off on its own, so a Telegram outage doesn't delay or repeat an email |
@@ -83,9 +84,10 @@ The test set has 36 made-up listings, all within the shopper's price: 13 real de
 |---|:-:|:-:|:-:|
 | Comparing prices only | 23 | 0 | 13 of 36 |
 | **Tipoff's checks and rules** | **8** | **0** | **28 of 36** |
-| With the AI judge | not measured yet | | |
+| With the AI judge, one agent | not measured yet | | |
+| With the AI judge, a team | not measured yet | | |
 
-I wrote the listings myself, so they show how Tipoff handles traps I know about, not every trap there is. To repeat this for free, set up [the code](#work-on-the-code) and run `uv run evals/score.py`. With `--ai` it also scores the AI, which costs up to $3.
+I wrote the listings myself, so they show how Tipoff handles traps I know about, not every trap there is. To repeat this for free, set up [the code](#work-on-the-code) and run `uv run evals/score.py`. With `--ai` it also scores both AI judges, and shows what each one costs. It stops at $3.
 
 ## Run it yourself
 
@@ -136,6 +138,7 @@ The tests use a real Postgres, and stand-ins for Claude, Google, the shops, Tele
 | `matching.py`, `evidence.py`, `investigate.py` | The checks on one listing, and what each of them found |
 | `drops.py` | Price history: what's usual, what's a real drop, and what's news |
 | `agent.py`, `judge.py`, `chat.py` | The agent loop, and the two agents that use it |
+| `team.py` | The judge as a team of agents, built with LangGraph and LangChain |
 | `rules.py`, `trip_rules.py` | The simple rules that the judge has to beat |
 | `store.py` | The database, which is also the job queue |
 | `web.py`, `accounts.py`, `static/` | The page, and signing in |

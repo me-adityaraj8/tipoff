@@ -1,7 +1,8 @@
 """Scores Tipoff: can it tell real deals from traps, and does it understand what people type?
 
 uv run evals/score.py         comparing prices, and the simple rules. Free, and done in a second
-uv run evals/score.py --ai    the AI agent too. Costs money, and needs a key and the database
+uv run evals/score.py --ai    the AI too, as one agent and as a team. Costs money, and needs a key and
+                              the database. Add --judge single or --judge team to score only one
 
 All the listings and messages are made up. Shopify doesn't allow its data to be used for testing an AI.
 """
@@ -10,6 +11,7 @@ import argparse
 import html
 import json
 import sys
+import time
 import tomllib
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -26,10 +28,10 @@ from pydantic import BaseModel, ConfigDict
 from tipoff.agent import AgentError, Claude, can_sign_in
 from tipoff.chat import Chat
 from tipoff.checks import Judge
-from tipoff.cli import claude_client
+from tipoff.cli import ai_judge, claude_client
 from tipoff.evidence import Case
 from tipoff.investigate import Investigator
-from tipoff.judge import JudgeAgent, JudgeError
+from tipoff.judge import JudgeError
 from tipoff.models import Decision, Listing, NewWatch, Problem, Status, WantedCondition, Watch, format_money
 from tipoff.rules import RuleJudge
 from tipoff.settings import Settings, read_settings
@@ -193,10 +195,12 @@ def price_only(watch: Watch, cases: list[Case], history: list[dict]) -> list[Dec
     return [Decision(case.listing, True, "It's cheap enough.", "price") for case in cases]
 
 
-def agent_judge(claude: Claude) -> Callable[[Shopper], Judge]:
+def agent_judge(claude: Claude, kind: str = "single") -> Callable[[Shopper], Judge]:
+    """One agent, or the team of them. Both get the same listings, facts and tools."""
+
     def judge_for(shopper: Shopper) -> Judge:
         shops = shopper.shops()
-        return JudgeAgent(claude, shops, shops)
+        return ai_judge(Settings(_env_file=None, judge=kind), claude, shops, shops)
 
     return judge_for
 
@@ -313,6 +317,9 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, usage=argparse.SUPPRESS
     )
     parser.add_argument("--ai", action="store_true", help="score the AI agent too, which costs money")
+    parser.add_argument(
+        "--judge", choices=["single", "team", "both"], default="both", help="who judges (both)"
+    )
     parser.add_argument("--model", help="score this model instead of the one in .env")
     parser.add_argument(
         "--limit", type=float, default=3, metavar="DOLLARS", help="stop once the AI has cost this (3)"
@@ -340,8 +347,15 @@ def main() -> None:
     try:
         claude = Claude(client, store, wanted.model or settings.model, limit_per_day=wanted.limit)
         print(f"Asking {claude.model}, which takes a few minutes and stops at about ${wanted.limit:.2f}.")
-        results[claude.model] = score_judge(shoppers, agent_judge(claude))
+        costs = []
+        for kind in ["single", "team"] if wanted.judge == "both" else [wanted.judge]:
+            before, started = store.ai_spent_today(), time.monotonic()
+            name = claude.model if kind == "single" else f"{claude.model}, team"
+            results[name] = score_judge(shoppers, agent_judge(claude, kind))
+            spent, took = store.ai_spent_today() - before, time.monotonic() - started
+            costs.append(f"{name}: ${spent:.2f} and {took:.0f} seconds for all {len(offers)} listings")
         _show(results)
+        print("\n" + "\n".join(costs))
 
         requests = read_requests()
         mistakes = score_chat(requests, claude, store)
@@ -358,11 +372,11 @@ def main() -> None:
 
 
 def _show(results: dict[str, Result]) -> None:
-    print(f"\n{'':<18}{'wrong alerts':>14}{'missed deals':>14}{'right':>12}")
+    print(f"\n{'':<26}{'wrong alerts':>14}{'missed deals':>14}{'right':>12}")
     for name, result in results.items():
         total = sum(map(len, (result.right, result.wrong_alerts, result.missed, result.unanswered)))
         right = f"{len(result.right)} of {total}"
-        print(f"{name:<18}{len(result.wrong_alerts):>14}{len(result.missed):>14}{right:>12}")
+        print(f"{name:<26}{len(result.wrong_alerts):>14}{len(result.missed):>14}{right:>12}")
     for name, result in list(results.items())[1:]:  # price only has nothing to explain
         print(f"\nMistakes by {name}:")
         for kind, offers in [

@@ -35,6 +35,7 @@ PRICES = {
     "claude-opus-4-8": (5.00, 25.00, 0.50),  # can step in when Opus 5.6 declines a request
 }
 HAS_BACKUP_MODEL = {"claude-opus-5-6", "claude-sonnet-5-6"}
+BACKUP_MODEL_BETA = "server-side-fallback-2026-07-01"
 
 
 class AgentError(Problem):
@@ -76,14 +77,14 @@ class Answer:
 
 class Claude:
     def __init__(self, client: anthropic.Anthropic | None, store: Store, model: str, limit_per_day: float):
-        self._client = client
+        self.client = client
         self._store = store
         self.model = model
         self.limit_per_day = limit_per_day
 
     @property
     def has_key(self) -> bool:
-        return can_sign_in(self._client)
+        return can_sign_in(self.client)
 
     def run(
         self,
@@ -126,8 +127,7 @@ class Claude:
         raise AgentError("That took too many steps, so I stopped.")
 
     def _ask(self, purpose, instructions, messages, tools, answer_as) -> anthropic.types.beta.BetaMessage:
-        if self._store.ai_spent_today() >= self.limit_per_day:
-            raise AgentError(f"Tipoff has reached its daily AI limit of ${self.limit_per_day:.2f}.")
+        self.check_limit()
         import anthropic
 
         request: dict[str, Any] = {
@@ -144,18 +144,25 @@ class Claude:
             schema = anthropic.transform_schema(answer_as)
             request["output_config"]["format"] = {"type": "json_schema", "schema": schema}
         if self.model in HAS_BACKUP_MODEL:
-            request |= {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
+            request |= {"betas": [BACKUP_MODEL_BETA], "fallbacks": "default"}
 
         try:
-            response = self._client.beta.messages.create(**request)
+            response = self.client.beta.messages.create(**request)
         except anthropic.AnthropicError as problem:
             log.warning("Claude request failed: %s", problem)
-            raise AgentError(_explain(problem)) from problem
+            raise AgentError(explain(problem)) from problem
 
-        usage = response.usage
-        cost = cost_in_dollars(response.model, usage)
-        self._store.record_ai_run(purpose, response.model, usage.input_tokens, usage.output_tokens, cost)
+        self.record(purpose, response.model, response.usage)
         return response
+
+    def check_limit(self) -> None:
+        """Stops a request before it's sent, once today's money is spent."""
+        if self._store.ai_spent_today() >= self.limit_per_day:
+            raise AgentError(f"Tipoff has reached its daily AI limit of ${self.limit_per_day:.2f}.")
+
+    def record(self, purpose: str, model: str, usage: anthropic.types.beta.BetaUsage) -> None:
+        cost = cost_in_dollars(model, usage)
+        self._store.record_ai_run(purpose, model, usage.input_tokens, usage.output_tokens, cost)
 
 
 def can_sign_in(client: anthropic.Anthropic | None) -> bool:
@@ -187,7 +194,7 @@ def _use(tool: Tool | None, call: anthropic.types.beta.BetaToolUseBlock) -> dict
         return result | {"content": "That failed because of a problem inside Tipoff.", "is_error": True}
 
 
-def _explain(problem: anthropic.AnthropicError) -> str:
+def explain(problem: anthropic.AnthropicError) -> str:
     import anthropic
 
     if isinstance(problem, anthropic.PaymentRequiredError) or "credit balance" in str(problem).lower():

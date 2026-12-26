@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -95,7 +96,9 @@ class Answers(PretendClaude):
     def _answer(self, request):
         body = json.loads(request.content)
         reply = "Which one?"
-        if "format" in body["output_config"]:
+        if "You plan" in body["system"]:
+            reply = json.dumps({"assignments": []})
+        elif "format" in body["output_config"]:
             listings = json.loads(body["messages"][0]["content"].split("as written by the shops:\n")[1])
             verdicts = [verdict(one["listing"], self._answer_for(one["title"])) for one in listings]
             reply = json.dumps({"verdicts": verdicts})
@@ -129,6 +132,21 @@ def test_the_agent_can_open_a_listing_and_compare_prices(pretend, claude):
     opened, compared = pretend.tool_results()
     assert "The lid is missing." in opened["content"] and "₹900" in opened["content"]
     assert "₹1,500" in compared["content"]
+
+
+def test_the_team_can_be_scored_on_the_same_listings(pretend, claude):
+    kettle = shopper(offer("Kettle", False, page="The lid is missing."))
+    pretend.will_as(
+        "You plan",
+        says(json.dumps({"assignments": [{"who": "seller", "listing": 1, "question": "Is it complete?"}]})),
+    )
+    pretend.will_as("You look into", uses("open_listing", listing=1), says("The lid is missing."))
+    pretend.will_as("You decide whether", says(json.dumps({"verdicts": [verdict(1, False)]})))
+
+    result = score.score_judge([kettle], score.agent_judge(claude, "team"))
+
+    assert len(result.right) == 1
+    assert "The lid is missing." in pretend.requests[-1]["messages"][0]["content"]
 
 
 def test_the_rules_can_compare_prices_too():
@@ -295,14 +313,27 @@ def test_scoring_the_ai_from_start_to_finish(monkeypatch, capsys):
 
     output = shown()
     answers = [o.good for one in SHOPPERS for o in one.listing]
-    [row] = [line for line in output.splitlines() if line.startswith("claude-sonnet-5-6")]
-    assert row.split()[1:] == ["0", str(sum(answers)), str(answers.count(False)), "of", str(len(answers))]
+    rows = [line for line in output.splitlines() if re.match(r"claude-sonnet-5-6(, team)?  ", line)]
+    assert len(rows) == 2
+    for row in rows:
+        assert row.split()[-5:] == [
+            "0",
+            str(sum(answers)),
+            str(answers.count(False)),
+            "of",
+            str(len(answers)),
+        ]
     assert f"{len(REQUESTS)} made-up messages, {sum(not r.then for r in REQUESTS)} understood" in output
-    assert "The AI cost $0.10." in output  # 25 requests
+    by_team = 2 * len(pretend.asked_as("You plan"))  # and a judge. There's nothing to challenge
+    assert by_team > 10
+    assert f"The AI cost ${0.004 * (24 + by_team):.2f}." in output
+    assert len(pretend.requests) == 24 + by_team
+    assert f"claude-sonnet-5-6, team: ${0.004 * by_team:.2f} and" in output
     assert "too low" not in output
     assert {r["model"] for r in pretend.requests} == {"claude-sonnet-5-6"}
     assert pretend.refused == []
 
+    assert "claude-sonnet-5-6, team" not in shown("--judge", "single")
     assert "too low" in shown("--limit", "0.02")  # an unfinished score must not look like a bad one
 
     with psycopg.connect(database, autocommit=True) as conn:

@@ -2,7 +2,7 @@
 
 import os
 import re
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import Field, SecretStr, ValidationError, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -17,6 +17,7 @@ class Settings(BaseSettings):
 
     anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
     model: str = "claude-opus-5-6"
+    judge: Literal["single", "team"] = "single"  # one agent, or several that check each other. See team.py
     ai_limit_per_day: float = Field(default=0.50, ge=0)
 
     telegram_token: SecretStr | None = None
