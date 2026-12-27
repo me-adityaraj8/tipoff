@@ -89,9 +89,11 @@ The test set has 36 made-up listings, all within the shopper's price: 13 real de
 | Comparing prices only | 23 | 0 | 13 of 36 |
 | Tipoff's checks and rules, without AI | 8 | 0 | 28 of 36 |
 | **With the AI judge, one agent** | **0** | **0** | **36 of 36** |
-| With the AI judge, a team | not measured yet | | |
+| With the AI judge, a team | 0 | 1 | 35 of 36 |
 
 The AI is the free gpt-oss-120b, scored once on 27 December 2026. Another run can come out slightly different.
+
+**The team wasn't better than one agent.** It missed one real deal, a pre-owned PS5, and used 88,551 tokens where one agent used 16,343. That's over five times as much, so one agent is the default. A single miss in one run is too little to call the team worse.
 
 The chat understood 13 of 15 made-up messages in its first run. The two it missed were changes to an existing watch. I've since fixed what caused that. One of the two now works, and the other hasn't been tried again yet.
 

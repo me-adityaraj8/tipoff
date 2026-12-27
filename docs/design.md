@@ -167,9 +167,11 @@ Listings are written by strangers, and some may try to trick the AI. So:
 | Comparing prices | 23 | 0 | 13 of 36 |
 | Simple rules | 8 | 0 | 28 of 36 |
 | One agent, with gpt-oss-120b | 0 | 0 | 36 of 36 |
-| A team of agents | not measured yet | | |
+| A team of agents, with gpt-oss-120b | 0 | 1 | 35 of 36 |
 
-The AI was scored once, on 27 December 2026, so another run can come out slightly different.
+Each AI judge was scored once, on 27 December 2026, so another run can come out slightly different. The team was scored one shopper at a time over the day, to fit the free limit, with the same code and listings throughout.
+
+The team used 88,551 tokens and one agent 16,343, for a result that's no better. One agent already gets these listings right, so the planner, researchers and critic have nothing left to fix. That's why one agent is the default.
 
 The eight traps that fool the rules have to be read, not matched: a price that needs a trade-in, a size that's sold out, a "new" phone with 91% battery health.
 Checking the exact version, and comparing with other shops, took the rules from 24 right to 28, and from 3 missed deals to none. The rest needs reading.
