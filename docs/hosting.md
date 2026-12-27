@@ -31,6 +31,28 @@ The page runs on [Render](https://render.com), the database on [Neon](https://ne
 
 Keys for the AI, SerpApi and Telegram go in both places: as secrets on GitHub, and under Environment on Render. In a public repository, GitHub stops the schedule after 60 days without a change.
 
+## Turn on the AI, and a record of what it does
+
+Both are free and optional. The page answers the chat and GitHub judges the deals, so each key goes in both places.
+
+1. **The AI:** make a key at [Groq](https://console.groq.com/keys). In Render, add it under Environment as `TIPOFF_AI_KEY`. For GitHub:
+
+   ```bash
+   gh secret set TIPOFF_AI_KEY
+   ```
+
+2. **The record:** make a project at [Langfuse](https://cloud.langfuse.com), in the EU region, and copy its two keys. In Render, add them as `TIPOFF_LANGFUSE_PUBLIC_KEY` and `TIPOFF_LANGFUSE_SECRET_KEY`. For GitHub:
+
+   ```bash
+   gh secret set TIPOFF_LANGFUSE_PUBLIC_KEY
+   ```
+
+   ```bash
+   gh secret set TIPOFF_LANGFUSE_SECRET_KEY
+   ```
+
+Langfuse gets the steps, times and tokens of each run, but nothing that people write.
+
 ## A front page that never sleeps
 
 GitHub Pages can show the landing page, even while Render sleeps. The page wakes Tipoff in the background, and a click on "Get started" waits until it's up. Share this page's address, not Render's. Opening Render's own address can still show the error.

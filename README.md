@@ -47,7 +47,7 @@ They come from Tipoff's [test set](evals/listings.toml). Fixed rules catch the m
 - **Nothing to keep open.** Checks run in the background. Alerts reach you on the page, on Telegram or by email.
 - **A chat to manage it,** once the AI is on. "Make that 90k." "Why didn't you tell me about the cheaper one?"
 
-It watches products, flights, hotels and events. It never buys anything. The live site watches products only, with the AI off.
+It watches products, flights, hotels and events. It never buys anything. The live site watches products only. Its AI runs on a free plan that everyone shares, so on a busy day it can run out. Then the chat pauses, and listings the AI should judge wait for a later check.
 
 ## How it works
 
@@ -70,7 +70,7 @@ Plain code decides whatever can be decided exactly: prices, limits, dates and st
 
 | Part | How it's built |
 |---|---|
-| **Agent loop without a framework** | About 200 lines in [`agent.py`](src/tipoff/agent.py): typed tools, structured answers, prompt caching, a step limit and a daily spending limit. The judge and the chat share it |
+| **Agent loop without a framework** | About 300 lines in [`agent.py`](src/tipoff/agent.py): typed tools, structured answers, a second try after a garbled tool call, a step limit and a daily token limit. The judge and the chat share it |
 | **A team of agents, with LangGraph** | In [`team.py`](src/tipoff/team.py), a planner decides what to look up, researchers work side by side, a judge decides, and a critic can send an approval back once. `TIPOFF_JUDGE=team` turns it on |
 | **Every AI run traced, without anyone's words** | With [Langfuse](https://langfuse.com), in [`tracing.py`](src/tipoff/tracing.py): each request, tool, token count and failure. A list of what may leave keeps messages, watches and listings here. Only scoring, where everything is made up, sends the text too |
 | **Built for hostile listings** | Strangers write the listings, and some may try to trick the AI. The judge's tools can only read, and code checks its answer, so it can't approve a price over your limit or change a link |
@@ -98,7 +98,7 @@ The AI is the free gpt-oss-120b, scored once on 27 December 2026. Another run ca
 
 The chat understood 13 of 15 made-up messages in its first run. The two it missed were changes to an existing watch. I've since fixed what caused that. One of the two now works, and the other hasn't been tried again yet.
 
-I wrote the listings myself, together with the agent's instructions, so they show how Tipoff handles traps I know about, not every trap there is. To repeat this for free, set up [the code](#work-on-the-code) and run `uv run evals/score.py`. With `--ai` and a free key it also scores both AI judges and the chat, and shows how much of the free limit each one uses.
+I wrote the listings myself, together with the agent's instructions, so they show how Tipoff handles traps I know about, not every trap there is. To repeat this for free, set up [the code](#work-on-the-code) and run `uv run evals/score.py`. With `--ai` and a free key it also scores both AI judges and the chat, and shows how much of the free limit each one uses. If Langfuse is set up, you can open each of those runs there and read it step by step.
 
 ## Run it yourself
 
@@ -134,10 +134,10 @@ You also need [uv](https://docs.astral.sh/uv/getting-started/installation/). If 
 ```bash
 docker compose up -d --wait db   # only the database
 uv run tipoff                    # Tipoff, straight from the code
-uv run pytest                    # more than 1,100 tests
+uv run pytest                    # more than 1,200 tests
 ```
 
-The tests use a real Postgres, and stand-ins for the AI, Google, the shops, Telegram and email. So they're free and need no internet. [One of them](tests/test_end_to_end.py) restarts Tipoff, breaks the shops, and lets two workers compete.
+The tests use a real Postgres, and stand-ins for the AI, Langfuse, Google, the shops, Telegram and email. So they're free and need no internet. [One of them](tests/test_end_to_end.py) restarts Tipoff, breaks the shops, and lets two workers compete.
 
 <details>
 <summary><b>What's in each file</b></summary>
