@@ -32,3 +32,9 @@ def test_secrets_are_hidden_when_printed(monkeypatch):
 
     assert settings.ai_key.get_secret_value() == "super-secret-key"
     assert "super-secret" not in repr(settings)
+
+
+def test_backup_models_are_a_list_without_the_first_model():
+    assert Settings(_env_file=None).backups == ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
+    assert Settings(_env_file=None, model="a", backup_models=" b , a,, c").backups == ["b", "c"]
+    assert Settings(_env_file=None, model="a", backup_models="a").backups == []

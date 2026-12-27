@@ -129,12 +129,14 @@ class Research(TypedDict):
 class JudgeTeam(JudgeAgent):
     """Decides like JudgeAgent, with the same facts and rules, but several agents do the thinking."""
 
-    def _verdicts(self, watch: Watch, question: str, listings: int, tools: list[Tool]) -> list[Verdict]:
+    def _verdicts(
+        self, watch: Watch, question: str, listings: int, tools: list[Tool]
+    ) -> tuple[list[Verdict], str]:
         trace = self.ai.tracing.start("team", "agent", input=question)
         try:
             verdicts = self._decide(watch, question, listings, tools, self.ai.tracing.for_langchain(trace))
             trace.update(output=[one.model_dump() for one in verdicts])
-            return verdicts
+            return verdicts, self.ai.model
         except AgentError as problem:
             failed(trace, str(problem))
             raise

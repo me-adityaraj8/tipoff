@@ -18,8 +18,9 @@ class Settings(BaseSettings):
     ai_key: SecretStr | None = None
     ai_address: str = "https://api.groq.com/openai/v1"  # or any provider with the same form of API
     model: str = "openai/gpt-oss-120b"
+    backup_models: str = "openai/gpt-oss-20b, qwen/qwen3.8-27b"  # asked when the first is used up, in order
     judge: Literal["single", "team"] = "single"  # one agent, or several that check each other. See team.py
-    ai_tokens_per_day: int = Field(default=200_000, ge=0)
+    ai_tokens_per_day: int = Field(default=200_000, ge=0)  # for each model
 
     langfuse_public_key: str | None = None  # records what the AI does, step by step. See tracing.py
     langfuse_secret_key: SecretStr | None = None
@@ -74,6 +75,11 @@ class Settings(BaseSettings):
         if self.password and len(self.password.get_secret_value()) < 12:
             raise ValueError("TIPOFF_PASSWORD needs at least 12 characters")
         return self
+
+    @property
+    def backups(self) -> list[str]:
+        names = [name.strip() for name in self.backup_models.split(",")]
+        return [name for name in names if name and name != self.model]
 
     @property
     def channels(self) -> list[Channel]:

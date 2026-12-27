@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from tipoff.agent import AI, NO_KEY, AgentError, Step, Tool
 from tipoff.models import Listing, Problem, WantedCondition, Watch, format_money, format_when, in_paise
 from tipoff.settings import Settings
+from tipoff.sources import SourceError
 from tipoff.sources.catalog import Catalog
 from tipoff.sources.fetch import Fetcher
 from tipoff.sources.google import Google
@@ -85,6 +86,13 @@ class SearchShops(BaseModel):
     words: str = Field(description="What to look for, such as brand, model and size")
     max_price: float | None = Field(description="Only show items up to this price. Null for any price")
     condition: WantedCondition
+
+
+UNREADABLE = (
+    "So this link can't be watched. Tell them that first. Then offer to watch the same item by its name "
+    "in the shops that Tipoff can search. Say the name if the link's own words give it, and ask what "
+    "they'd pay. Otherwise ask for the name. Once you have both, search and start the watch."
+)
 
 
 class ReadLink(BaseModel):
@@ -265,7 +273,11 @@ class Chat:
             return _as_json(found) if found else "Nothing found."
 
         def read(wanted: ReadLink) -> str:
-            item = read_link(allowed_link(wanted.link), self.fetcher)
+            link = allowed_link(wanted.link)
+            try:
+                item = read_link(link, self.fetcher)
+            except SourceError as problem:
+                raise Problem(f"{problem} {UNREADABLE}") from problem
             if isinstance(item, SearchTrip):
                 return _as_json({"a search on a travel site": item.model_dump()})
             seen = {

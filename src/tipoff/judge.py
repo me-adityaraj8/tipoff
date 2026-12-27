@@ -121,7 +121,7 @@ class JudgeAgent:
     def _ask(self, watch: Watch, cases: list[Case], history: list[dict]) -> list[Decision]:
         tools = self._tools(watch, [case.listing for case in cases])
         try:
-            verdicts = self._verdicts(watch, _question(watch, cases, history), len(cases), tools)
+            verdicts, model = self._verdicts(watch, _question(watch, cases, history), len(cases), tools)
         except AgentError as problem:
             raise JudgeError(str(problem)) from problem
         except ValidationError as problem:
@@ -134,17 +134,17 @@ class JudgeAgent:
                 good = all(verdict.good for verdict in about_it)
                 reason, check_first = _tidy(about_it[-1].reason), _tidy(about_it[-1].check_first)
                 check_first = check_first if good else ""
-                decisions.append(
-                    Decision(case.listing, good, reason, self.ai.model, check_first, case.evidence)
-                )
+                decisions.append(Decision(case.listing, good, reason, model, check_first, case.evidence))
         return decisions
 
-    def _verdicts(self, watch: Watch, question: str, listings: int, tools: list[Tool]) -> list[Verdict]:
-        """One agent looks things up and decides. JudgeTeam does this part with several."""
+    def _verdicts(
+        self, watch: Watch, question: str, listings: int, tools: list[Tool]
+    ) -> tuple[list[Verdict], str]:
+        """One agent looks things up and decides, and which model did. JudgeTeam does this with several."""
         messages = [{"role": "user", "content": question}]
         instructions = INSTRUCTIONS if watch.kind == "shopping" else TRIP_INSTRUCTIONS
         *_, answer = self.ai.run("judge", instructions, messages, tools, answer_as=Verdicts)
-        return Verdicts.model_validate_json(answer.text).verdicts
+        return Verdicts.model_validate_json(answer.text).verdicts, answer.model
 
     def _tools(self, watch: Watch, listings: list[Listing]) -> list[Tool]:
         def open_listing(wanted: OpenListing) -> str:

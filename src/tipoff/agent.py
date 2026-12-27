@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable, Iterator
+import time
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -32,11 +33,14 @@ log = logging.getLogger("tipoff")
 
 MAX_STEPS = 8
 HAND_IN = "answer"  # the tool that ends a run whose answer has a fixed form
+WORTH_WAITING = 60  # seconds. The limits per minute pass by themselves, but those per day don't
 GARBLED = "tool_use_failed"  # what Groq calls a tool call that it refused
 MAX_TOKENS = 3000  # per answer, including its thinking. Free limits count it before the answer is written
 
 
 NO_KEY = "There's no AI key yet, so the AI is off."
+USED_UP = "The AI's free limit is used up for now. Please try again later."
+DAILY_LIMIT = "Tipoff has reached its daily AI limit. Please try again tomorrow."
 
 
 class AgentError(Problem):
@@ -73,9 +77,13 @@ class Answer:
     """The agent is done."""
 
     text: str
+    model: str = ""  # which one gave it
 
 
 class AI:
+    """One way in to the AI. Free limits are counted per model, so when the first is used up a backup
+    answers, and the first gets its turn again as soon as its provider allows."""
+
     def __init__(
         self,
         client: openai.OpenAI | None,
@@ -83,12 +91,15 @@ class AI:
         model: str,
         tokens_per_day: int,
         tracing: Tracing | Nothing = OFF,
+        backups: Sequence[str] = (),
     ):
         self.client = client
         self._store = store
         self.model = model
-        self.tokens_per_day = tokens_per_day
+        self.models = [model, *backups]
+        self.tokens_per_day = tokens_per_day  # for each model
         self.tracing = tracing
+        self._rests_until: dict[str, float] = {}
 
     @property
     def has_key(self) -> bool:
@@ -126,7 +137,8 @@ class AI:
         messages = [{"role": "system", "content": instructions}, *messages]
         tool_named = {tool.name: tool for tool in tools}
         for _ in range(MAX_STEPS):
-            choice = self.ask(purpose, messages, tools, None if tools else answer_as, trace).choices[0]
+            reply = self.ask(purpose, messages, tools, None if tools else answer_as, trace)
+            choice = reply.choices[0]
             calls, text = read_reply(choice)
             messages.append(to_send_back(choice.message.content, calls))
 
@@ -135,12 +147,12 @@ class AI:
                     messages.append({"role": "user", "content": "Give that answer again, as JSON only."})
                     tools = []  # without tools, the form is enforced
                     continue
-                yield Answer(text)
+                yield Answer(text, reply.model)
                 return
 
             for call in calls:
                 if answer_as and call.function.name == HAND_IN and _fits(answer_as, call.function.arguments):
-                    yield Answer(call.function.arguments)
+                    yield Answer(call.function.arguments, reply.model)
                     return
                 if call.function.name != HAND_IN:
                     yield Step(call.function.name, inputs_of(call))
@@ -150,14 +162,9 @@ class AI:
 
     def ask(self, purpose, messages, tools, answer_as, trace) -> ChatCompletion:
         """One question to the AI, within the daily limit."""
-        self.check_limit()
         import openai
 
-        request: dict[str, Any] = {
-            "model": self.model,
-            "max_completion_tokens": MAX_TOKENS,
-            "messages": messages,
-        }
+        request: dict[str, Any] = {"max_completion_tokens": MAX_TOKENS, "messages": messages}
         if tools:
             request["tools"] = [tool.definition for tool in tools]
         if answer_as:
@@ -179,19 +186,57 @@ class AI:
             log.warning("AI request failed: %s", problem)
             raise AgentError(explain(problem)) from problem
 
-        if response.usage:
-            self.record(purpose, response.usage.prompt_tokens, response.usage.completion_tokens)
+        if used := response.usage:
+            self._store.record_ai_run(purpose, response.model, used.prompt_tokens, used.completion_tokens)
         return response
 
     def _send(self, request: dict, trace: Any) -> ChatCompletion:
-        """One request, as one step of the trace."""
+        """One request, to the first model that can take it."""
+        import openai
+
+        *others, last = self._ready()
+        for model in others:
+            try:  # once, because the next model is quicker than waiting for this one
+                return self._send_to(model, self.client.with_options(max_retries=0), request, trace)
+            except (openai.RateLimitError, openai.APIConnectionError, openai.InternalServerError) as problem:
+                self._let_rest(model, problem)
+        try:
+            return self._send_to(last, self.client, request, trace)
+        except openai.RateLimitError as problem:
+            self._let_rest(last, problem)
+            raise
+
+    def _ready(self) -> list[str]:
+        """The models that can be asked now, the best first."""
+        within = [m for m in self.models if self._store.ai_tokens_today(m) < self.tokens_per_day]
+        if not within:
+            raise AgentError(DAILY_LIMIT)
+        now = time.monotonic()
+        rests = {model: self._rests_until.get(model, 0) - now for model in within}
+        if ready := [model for model in within if rests[model] <= 0]:
+            return ready
+        soonest = min(within, key=rests.get)
+        if rests[soonest] > WORTH_WAITING:
+            raise AgentError(USED_UP)
+        return [soonest]
+
+    def _let_rest(self, model: str, problem: openai.OpenAIError) -> None:
+        response = getattr(problem, "response", None)
+        wait = response.headers.get("retry-after", "") if response else ""
+        seconds = float(wait) if wait.replace(".", "", 1).isdigit() else WORTH_WAITING
+        self._rests_until[model] = time.monotonic() + seconds
+        log.info("%s can't answer now, so it rests for %.0f seconds", model, seconds)
+
+    def _send_to(self, model: str, client: openai.OpenAI, request: dict, trace: Any) -> ChatCompletion:
+        """One request to one model, as one step of the trace."""
         import openai
 
         step = trace.start_observation(
-            name="ask the AI", as_type="generation", model=self.model, input=request["messages"]
+            name="ask the AI", as_type="generation", model=model, input=request["messages"]
         )
         try:
-            response = self.client.chat.completions.create(**request)
+            response = client.chat.completions.create(model=model, **request)
+            response.model = model  # some providers answer with a longer name, which would count apart
             used = response.usage
             step.update(
                 output=response.choices[0].message.model_dump(exclude_none=True),
@@ -207,9 +252,9 @@ class AI:
             step.end()
 
     def check_limit(self) -> None:
-        """Stops a request before it's sent, once today's share is used up."""
-        if self._store.ai_tokens_today() >= self.tokens_per_day:
-            raise AgentError("Tipoff has reached its daily AI limit. Please try again tomorrow.")
+        """For the team, which only asks the first model. Stops a request once today's share is used up."""
+        if self._store.ai_tokens_today(self.model) >= self.tokens_per_day:
+            raise AgentError(DAILY_LIMIT)
 
     def record(self, purpose: str, sent: int, written: int) -> None:
         self._store.record_ai_run(purpose, self.model, sent, written)
@@ -320,7 +365,7 @@ def explain(problem: openai.OpenAIError) -> str:
     if isinstance(problem, openai.AuthenticationError | openai.PermissionDeniedError):
         return "The AI didn't accept your key. Check TIPOFF_AI_KEY."
     if isinstance(problem, openai.RateLimitError):
-        return "The AI's free limit is used up for now. Please try again later."
+        return USED_UP
     if isinstance(problem, openai.APIStatusError) and problem.status_code == 413:
         return "That's too long for the AI's free limit. Try a shorter message, or clear the chat."
     if isinstance(problem, openai.APIConnectionError):

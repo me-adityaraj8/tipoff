@@ -104,6 +104,7 @@ A deal can also be taken back. If a later look finds a problem, its card says so
 | The chat asks before it pauses or stops a watch, and before nothing else | That's the mistake you wouldn't notice: the deals just never come. A new watch or price is there to see | One more click | People delete things, or spend money, from the chat. Then that needs a yes too |
 | A chat that waits for a yes is saved with LangGraph's checkpoints, in Tipoff's own database | A free host falls asleep, so the answer often comes to another process. Only the last state is saved, without what the shops said, which Shopify's rules ask for | LangGraph has tables of its own, which know nothing about people. A trigger empties them along with Tipoff's row | Many chats wait at once, and the tables grow |
 | The MCP server runs on your own computer and only reads. Its database connection refuses changes | Other AI apps can answer questions about your watches. No address to protect, and a trick in a listing can't change anything | You can't start a watch from there, and the app needs the code and the database's address | People without the code want it, then it goes online with a sign-in |
+| When a model's free limit is used up, the next one answers | Groq counts its limits per model, so three models last three times as long. The first gets its turn back when Groq says so | A smaller model may answer less well. The team of agents doesn't switch, because it asks through LangChain | A backup judges clearly worse than the first model |
 | A daily limit on AI use | A bug can't use up everyone's share | Judging waits until tomorrow once it's reached | The limit is hit on more than 2 days a week |
 
 ## Rules that come with the data
@@ -173,6 +174,8 @@ Listings are written by strangers, and some may try to trick the AI. So:
 | Simple rules | 8 | 0 | 28 of 36 |
 | One agent, with gpt-oss-120b | 0 | 0 | 36 of 36 |
 | A team of agents, with gpt-oss-120b | 0 | 1 | 35 of 36 |
+| One agent, with the backup gpt-oss-20b | 0 | 1 | 35 of 36 |
+| One agent, with the backup Qwen3.8 27B | 0 | 0 | 36 of 36 |
 
 Each AI judge was scored once, on 27 December 2026, so another run can come out slightly different. The team was scored one shopper at a time over the day, to fit the free limit, with the same code and listings throughout.
 

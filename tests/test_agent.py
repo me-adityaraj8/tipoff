@@ -1,6 +1,7 @@
 """The agent loop, its limits."""
 
 import json
+import time
 
 import httpx2
 import pytest
@@ -233,3 +234,86 @@ def test_without_a_key_it_says_so_instead_of_crashing(store):
     assert ai.has_key is False
     with pytest.raises(AgentError, match="no AI key"):
         ask(ai)
+
+
+# --- backup models ----------------------------------------------------------------
+
+
+def used_up(seconds=864) -> httpx2.Response:
+    """What Groq sends when a model's free limit for today is gone. Each model has its own."""
+    error = {"message": "Rate limit reached on requests per day", "code": "rate_limit_exceeded"}
+    return httpx2.Response(429, json={"error": error}, headers={"retry-after": str(seconds)})
+
+
+@pytest.fixture
+def three(pretend, store):
+    return AI(pretend.client, store, "big", 100_000, backups=("small", "other"))
+
+
+def models(pretend) -> list[str]:
+    return [request["model"] for request in pretend.requests]
+
+
+def test_a_backup_answers_when_the_limit_is_used_up(three, pretend):
+    pretend.will(used_up(), says("5"))
+    [answer] = ask(three)
+    assert (answer.text, answer.model) == ("5", "small")
+    assert models(pretend) == ["big", "small"]
+
+
+def test_a_model_that_is_used_up_is_left_alone_for_a_while(three, pretend, monkeypatch):
+    pretend.will(used_up(), says("5"), says("6"))
+    ask(three)
+    ask(three)
+    assert models(pretend) == ["big", "small", "small"]
+
+    later = time.monotonic() + 865
+    monkeypatch.setattr("tipoff.agent.time.monotonic", lambda: later)
+    pretend.will(says("7"))
+    ask(three)
+    assert models(pretend)[-1] == "big"
+
+
+@pytest.mark.parametrize("status", [500, 503])
+def test_a_backup_also_helps_when_a_model_is_down(three, pretend, status):
+    pretend.will(httpx2.Response(status, json={"error": {"message": "oops"}}), says("5"))
+    assert ask(three)[-1].text == "5"
+
+
+def test_a_wrong_key_is_not_tried_on_every_model(three, pretend):
+    pretend.will(httpx2.Response(401, json={"error": {"message": "Invalid API Key"}}))
+    with pytest.raises(AgentError, match="key"):
+        ask(three)
+    assert models(pretend) == ["big"]
+
+
+def test_when_every_model_is_used_up_it_says_so_and_stops_asking(three, pretend):
+    pretend.will(used_up(), used_up(), used_up())
+    for _ in range(2):
+        with pytest.raises(AgentError, match="free limit"):
+            ask(three)
+    assert models(pretend) == ["big", "small", "other"]
+
+
+def test_a_short_wait_is_tried_again_when_there_is_nothing_else(three, pretend):
+    pretend.will(used_up(900), used_up(900), used_up(5), says("5"))
+    with pytest.raises(AgentError, match="free limit"):
+        ask(three)
+    assert ask(three)[-1].text == "5"
+    assert models(pretend)[-1] == "other"
+
+
+def test_each_model_has_a_daily_limit_of_its_own(three, pretend, store):
+    store.record_ai_run("chat", "big", 100_000, 0)
+    pretend.will(says("5"))
+    ask(three)
+    assert models(pretend) == ["small"]
+    assert store.ai_tokens_today("big") == 100_000
+    assert store.ai_tokens_today("small") == 1_100
+    assert store.ai_tokens_today() == 101_100
+
+
+def test_tools_carry_on_with_the_backup(three, pretend):
+    pretend.will(uses("add", a=2, b=3), used_up(), says("5"))
+    assert ask(three)[-1].text == "5"
+    assert pretend.tool_results() == ["5"]

@@ -61,7 +61,12 @@ class Tipoff:
         google = Google(settings.serpapi_key, settings.country, settings.currency, fetcher)
         self.tracing = tracing_for(settings)
         self.ai = AI(
-            ai_client(settings), self.store, settings.model, settings.ai_tokens_per_day, self.tracing
+            ai_client(settings),
+            self.store,
+            settings.model,
+            settings.ai_tokens_per_day,
+            self.tracing,
+            settings.backups,
         )
 
         judge = RuleJudge()

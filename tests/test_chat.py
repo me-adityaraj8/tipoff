@@ -107,6 +107,18 @@ def test_a_pasted_link_is_checked_first_and_uses_the_pages_currency(chat, preten
     assert "$2,500" in pretend.tool_results()[0]
 
 
+def test_a_link_it_cannot_read_comes_with_a_way_out(chat, pretend, store, shops):
+    shops.pages[LAMP] = "<title>Desk lamp</title>"
+    pretend.will(uses("read_link", link=LAMP), says("I can't watch that page."))
+    say(chat, f"Watch {LAMP}")
+
+    [told] = pretend.tool_results()
+    assert "couldn't find a price on that page" in told
+    assert "can't be watched" in told
+    assert "by its name" in told
+    assert store.list_watches() == []
+
+
 def test_a_link_can_be_typed_without_https(chat, pretend, store, shops):
     shops.page_shows(LAMP, 2_500_00)
     pretend.will(start_watch(search_words=None, link=LAMP), says("Done."))

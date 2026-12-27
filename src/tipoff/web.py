@@ -295,7 +295,7 @@ def create_app(
                 "on": chat.ai.has_key,
                 "model": chat.ai.model,
                 "used": store.ai_tokens_today(),
-                "limit": chat.ai.tokens_per_day,
+                "limit": chat.ai.tokens_per_day * len(chat.ai.models),
             },
             "trips": google.has_key,  # whether flights, hotels and events can be searched
             "channels": settings.channels,

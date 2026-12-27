@@ -628,12 +628,14 @@ class Store:
                 [purpose, model, input_tokens, output_tokens],
             )
 
-    def ai_tokens_today(self) -> int:
-        """Sent and written in the last 24 hours."""
+    def ai_tokens_today(self, model: str | None = None) -> int:
+        """Sent and written in the last 24 hours, by one model or by all of them."""
         with self.pool.connection() as conn:
             row = conn.execute(
                 "SELECT coalesce(sum(input_tokens + output_tokens), 0) AS used FROM ai_runs "
-                "WHERE created_at > now() - interval '24 hours'"
+                "WHERE created_at > now() - interval '24 hours' "
+                "AND (%(model)s::text IS NULL OR model = %(model)s)",
+                {"model": model},
             ).fetchone()
         return int(row["used"])
 

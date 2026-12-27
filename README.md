@@ -47,7 +47,7 @@ They come from Tipoff's [test set](evals/listings.toml). Fixed rules catch the m
 - **Nothing to keep open.** Checks run in the background. Alerts reach you on the page, on Telegram or by email.
 - **A chat to manage it,** once the AI is on. "Make that 90k." "Why didn't you tell me about the cheaper one?" Before it pauses or stops a watch, it asks you.
 
-It watches products, flights, hotels and events. It never buys anything. The live site watches products only. Its AI runs on a free plan that everyone shares, so on a busy day it can run out. Then the chat pauses, and listings the AI should judge wait for a later check.
+It watches products, flights, hotels and events. It never buys anything. The live site watches products only. Its AI runs on a free plan that everyone shares, with three models that take over from each other. On a very busy day all three can run out. Then the chat pauses, and listings the AI should judge wait for a later check.
 
 ## How it works
 
@@ -96,6 +96,8 @@ The test set has 36 made-up listings, all within the shopper's price: 13 real de
 
 The AI is the free gpt-oss-120b, scored once on 27 December 2026. Another run can come out slightly different.
 
+When its free limit is used up, a backup model answers instead. On the same listings, gpt-oss-20b got 35 of 36 right and Qwen3.8 27B all 36, both without a wrong alert.
+
 **The team wasn't better than one agent.** It missed one real deal, a pre-owned PS5, and used 88,551 tokens where one agent used 16,343. That's over five times as much, so one agent is the default. A single miss in one run is too little to call the team worse.
 
 The chat understood 13 of 15 made-up messages in its first run. The two it missed were changes to an existing watch. I've since fixed what caused that, and both work now: one with the same model, the other with its smaller sister, gpt-oss-20b. I haven't repeated the whole run since the chat learned to ask first.
@@ -121,7 +123,7 @@ All of these are optional. Copy [.env.example](.env.example) to `.env`, fill in 
 
 | To turn on | Set | Cost |
 |---|---|---|
-| The AI judge and the chat | `TIPOFF_AI_KEY`, from [Groq](https://console.groq.com/keys), which runs the open model gpt-oss-120b | [Free, with a daily limit](https://console.groq.com/docs/rate-limits) |
+| The AI judge and the chat | `TIPOFF_AI_KEY`, from [Groq](https://console.groq.com/keys), which runs open models such as gpt-oss-120b | [Free, with a daily limit](https://console.groq.com/docs/rate-limits) |
 | A record of every AI run | `TIPOFF_LANGFUSE_PUBLIC_KEY`, `TIPOFF_LANGFUSE_SECRET_KEY`, from [Langfuse](https://cloud.langfuse.com) | [Free for 50,000 steps a month](https://langfuse.com/pricing) |
 | Flights, hotels and events | `TIPOFF_SERPAPI_KEY`, from [SerpApi](https://serpapi.com) | [Free for 250 searches a month](https://serpapi.com/pricing) |
 | Telegram alerts | `TIPOFF_TELEGRAM_TOKEN`, `TIPOFF_TELEGRAM_CHAT_ID` | Free |
@@ -183,7 +185,7 @@ The page is plain HTML, CSS and JavaScript, with no build step.
 
 ## What it can't do yet
 
-- **Chat with many people a day.** One message uses about 5,500 tokens, so the free 200,000 a day are enough for roughly 35, and the judge shares them.
+- **Chat with many people a day.** Each of the three free models takes 100 requests and 200,000 tokens a day. A message needs two or three requests and about 5,500 tokens, so that's roughly 100 messages, and the judge shares them.
 - **Show how well the AI judges real shops.** Its score comes from made-up listings, because Shopify limits using its data to test AI.
 - **Promise that live searches for trips work.** They're tested with answers in the form that SerpApi documents, but nobody has run them with a real key yet.
 - **Read every shop.** It searches Shopify's catalog and seven big shops: Apple, Vijay Sales, Poorvika, Reliance Digital, Decathlon, Nike and MD Computers. A link works if its page states the price in the standard way. Amazon.in, Flipkart, Croma and IKEA didn't on 24 December 2026.
