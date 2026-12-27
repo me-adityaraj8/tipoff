@@ -4,6 +4,7 @@ tipoff           the page, and checks in the background
 tipoff page      only the page
 tipoff worker    only the checks. They go on whether or not the page runs
 tipoff once      one round of checks, then it quits. For a schedule such as cron
+tipoff mcp       answers questions from other AI apps, which start it themselves
 """
 
 import argparse
@@ -123,16 +124,22 @@ def main() -> None:
         prog="tipoff", description="Watches prices and tells you about real deals."
     )
     parser.add_argument(
-        "what", nargs="?", default="all", choices=["all", "page", "worker", "once"],
+        "what", nargs="?", default="all", choices=["all", "page", "worker", "once", "mcp"],
         help="all: the web page, and checks in the background (default). page: only the page. "
-        "worker: only the checks. once: one round of checks, for a schedule such as cron",
+        "worker: only the checks. once: one round of checks, for a schedule such as cron. "
+        "mcp: answers questions from other AI apps",
     )  # fmt: skip
     what = parser.parse_args().what
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s  %(message)s", datefmt="%H:%M:%S")
     logging.getLogger("psycopg.pool").setLevel(logging.ERROR)
     try:
-        run(read_settings(), what)
+        if what == "mcp":
+            from tipoff.mcp_server import serve  # its library is slow to load, and nothing else needs it
+
+            serve(read_settings())
+        else:
+            run(read_settings(), what)
     except Problem as problem:
         sys.exit(str(problem))
 

@@ -134,7 +134,7 @@ class Chat:
         known = {
             "today": f"{date.today():%A %Y-%m-%d}",
             "said earlier in this chat": [{m["role"]: m["text"]} for m in before],
-            "their watches": [_summary(watch) for watch in self.store.list_watches()],
+            "their watches": [summary(watch) for watch in self.store.list_watches()],
             "stopped, but can be restarted": [
                 {"watch": watch.id, "item": watch.title} for watch in self.store.stopped_watches()
             ],
@@ -183,7 +183,7 @@ class Chat:
         def start(wanted: StartWatch) -> str:
             link = allowed_link(wanted.link) if wanted.link else None
             wanted = wanted.model_copy(update={"link": link})
-            return _as_json(_summary(start_watch(wanted, self.store, self.fetcher, self.settings)))
+            return _as_json(summary(start_watch(wanted, self.store, self.fetcher, self.settings)))
 
         def search_trips(wanted: SearchTrip) -> str:
             found = [
@@ -198,13 +198,13 @@ class Chat:
             return _as_json(found) if found else "Nothing found."
 
         def begin_trip(wanted: StartTrip) -> str:
-            return _as_json(_summary(start_trip(wanted, self.store, self.google, self.settings)))
+            return _as_json(summary(start_trip(wanted, self.store, self.google, self.settings)))
 
         def change(wanted: ChangeWatch) -> str:
-            return _as_json(_summary(change_watch(wanted, self.store, self.settings)))
+            return _as_json(summary(change_watch(wanted, self.store, self.settings)))
 
         def explain(wanted: ExplainWatch) -> str:
-            return _as_json(self._explanation(wanted.watch))
+            return _as_json(explanation(self.store, wanted.watch))
 
         return [
             Tool("search_shops", "Find an item in shops and see what it costs now.", SearchShops, search),
@@ -236,38 +236,40 @@ class Chat:
             ),
         ]
 
-    def _explanation(self, number: int) -> dict:
-        watch = self.store.get_watch(number)
-        explanation = {
-            "watch": _summary(watch),
-            "next check": format_when(watch.next_check_at),
-            "listings judged lately": [
-                {
-                    "when": format_when(d["decided_at"]),
-                    "alert sent": d["good"],
-                    "reason": d["reason"],
-                    "check first": d["check_first"],
-                    "title": d["title"],
-                }
-                for d in self.store.recent_decisions(number)
-            ],
-        }
-        if history := self.store.price_history(number):
-            prices = [row["price"] for row in history if row["price"]]
-            explanation["price on this page" if watch.url else "lowest price"] = {
-                "first": format_money(prices[0], watch.currency),
-                "lowest": format_money(min(prices), watch.currency),
-                "latest": format_money(prices[-1], watch.currency),
-                "times checked": len(history),
-            } if prices else "no tickets on sale yet"  # fmt: skip
-        return explanation
+
+def explanation(store: Store, number: int) -> dict:
+    """What a watch has found, in words. The chat and the MCP server both tell it."""
+    watch = store.get_watch(number)
+    explanation = {
+        "watch": summary(watch),
+        "next check": format_when(watch.next_check_at),
+        "listings judged lately": [
+            {
+                "when": format_when(d["decided_at"]),
+                "alert sent": d["good"],
+                "reason": d["reason"],
+                "check first": d["check_first"],
+                "title": d["title"],
+            }
+            for d in store.recent_decisions(number)
+        ],
+    }
+    if history := store.price_history(number):
+        prices = [row["price"] for row in history if row["price"]]
+        explanation["price on this page" if watch.url else "lowest price"] = {
+            "first": format_money(prices[0], watch.currency),
+            "lowest": format_money(min(prices), watch.currency),
+            "latest": format_money(prices[-1], watch.currency),
+            "times checked": len(history),
+        } if prices else "no tickets on sale yet"  # fmt: skip
+    return explanation
 
 
 def _price(item: Listing) -> str:
     return "unknown" if item.price is None else format_money(item.price, item.currency)
 
 
-def _summary(watch: Watch) -> dict:
+def summary(watch: Watch) -> dict:
     trip = {
         "from": watch.origin,
         "place": watch.place,

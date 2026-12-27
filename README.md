@@ -9,7 +9,7 @@
 
 **An AI agent that watches prices and speaks up only when a deal is real.**
 
-[![Tests](https://img.shields.io/github/actions/workflow/status/me-adityaraj8/tipoff/tests.yml?branch=main&style=for-the-badge&label=tests&logo=github&color=2EA043)](https://github.com/me-adityaraj8/tipoff/actions/workflows/tests.yml) ![Python 3.12+](https://img.shields.io/badge/Python%203.12%2B-3776AB?style=for-the-badge&logo=python&logoColor=white) ![LangGraph](https://img.shields.io/badge/LangGraph-E5484D?style=for-the-badge&logo=langgraph&logoColor=white) ![LangChain](https://img.shields.io/badge/LangChain-0E9F6E?style=for-the-badge&logo=langchain&logoColor=white) ![Langfuse](https://img.shields.io/badge/Langfuse-0A6CFF?style=for-the-badge&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white) ![Pydantic](https://img.shields.io/badge/Pydantic-E92063?style=for-the-badge&logo=pydantic&logoColor=white)
+[![Tests](https://img.shields.io/github/actions/workflow/status/me-adityaraj8/tipoff/tests.yml?branch=main&style=for-the-badge&label=tests&logo=github&color=2EA043)](https://github.com/me-adityaraj8/tipoff/actions/workflows/tests.yml) ![Python 3.12+](https://img.shields.io/badge/Python%203.12%2B-3776AB?style=for-the-badge&logo=python&logoColor=white) ![LangGraph](https://img.shields.io/badge/LangGraph-E5484D?style=for-the-badge&logo=langgraph&logoColor=white) ![LangChain](https://img.shields.io/badge/LangChain-0E9F6E?style=for-the-badge&logo=langchain&logoColor=white) ![MCP](https://img.shields.io/badge/MCP-7A5C00?style=for-the-badge&logo=modelcontextprotocol&logoColor=white) ![Langfuse](https://img.shields.io/badge/Langfuse-0A6CFF?style=for-the-badge&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white) ![Pydantic](https://img.shields.io/badge/Pydantic-E92063?style=for-the-badge&logo=pydantic&logoColor=white)
 
 ![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL%2017-4169E1?style=for-the-badge&logo=postgresql&logoColor=white) ![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white) ![HTML, CSS, JS](https://img.shields.io/badge/HTML%2C%20CSS%2C%20JS-E34F26?style=for-the-badge&logo=html5&logoColor=white) ![pytest](https://img.shields.io/badge/pytest-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white) ![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)
 
@@ -73,6 +73,7 @@ Plain code decides whatever can be decided exactly: prices, limits, dates and st
 | **Agent loop without a framework** | About 300 lines in [`agent.py`](src/tipoff/agent.py): typed tools, structured answers, a second try after a garbled tool call, a step limit and a daily token limit. The judge and the chat share it |
 | **A team of agents, with LangGraph** | In [`team.py`](src/tipoff/team.py), a planner decides what to look up, researchers work side by side, a judge decides, and a critic can send an approval back once. `TIPOFF_JUDGE=team` turns it on |
 | **Every AI run traced, without anyone's words** | With [Langfuse](https://langfuse.com), in [`tracing.py`](src/tipoff/tracing.py): each request, tool, token count and failure. A list of what may leave keeps messages, watches and listings here. Only scoring, where everything is made up, sends the text too |
+| **An MCP server for other AI apps** | In [`mcp_server.py`](src/tipoff/mcp_server.py), four tools let an app such as Cursor ask what Tipoff is watching and why it stayed quiet. They can only read, and Postgres itself refuses anything else |
 | **Built for hostile listings** | Strangers write the listings, and some may try to trick the AI. The judge's tools can only read, and code checks its answer, so it can't approve a price over your limit or change a link |
 | **Postgres as the job queue** | Workers claim checks with `FOR UPDATE SKIP LOCKED` and a lock that runs out. If one crashes, another repeats the check. Decisions and their alert are saved in one transaction |
 | **Alerts that retry** | Each channel backs off on its own, so a Telegram outage doesn't delay or repeat an email |
@@ -125,6 +126,23 @@ All of these are optional. Copy [.env.example](.env.example) to `.env`, fill in 
 | Telegram alerts | `TIPOFF_TELEGRAM_TOKEN`, `TIPOFF_TELEGRAM_CHAT_ID` | Free |
 | Email alerts | The `TIPOFF_SMTP_` settings, `TIPOFF_EMAIL_TO` | Your email account's |
 
+### Ask Tipoff from another AI app
+
+Any app that speaks [MCP](https://modelcontextprotocol.io) can use Tipoff's data to answer questions such as "why haven't I heard about the iPhone?" It needs [uv](https://docs.astral.sh/uv/getting-started/installation/) and Tipoff's database running. Most apps take this in their MCP settings, with the folder where you put Tipoff:
+
+```json
+{
+  "mcpServers": {
+    "tipoff": {
+      "command": "uv",
+      "args": ["--directory", "/path/to/tipoff", "run", "tipoff", "mcp"]
+    }
+  }
+}
+```
+
+It runs on your computer, opens no port and can't change anything. The app's AI does get to see your watches and what was found. For the data of a hosted Tipoff, see the [hosting guide](docs/hosting.md#ask-a-hosted-tipoff-from-another-ai-app).
+
 To put it online, for yourself or for people who sign up, follow the [hosting guide](docs/hosting.md).
 
 ### Work on the code
@@ -152,6 +170,7 @@ The tests use a real Postgres, and stand-ins for the AI, Langfuse, Google, the s
 | `agent.py`, `judge.py`, `chat.py` | The agent loop, and the two agents that use it |
 | `team.py` | The judge as a team of agents, built with LangGraph and LangChain |
 | `tracing.py` | What Langfuse gets to see of an AI run, and what it doesn't |
+| `mcp_server.py` | What other AI apps can ask Tipoff |
 | `rules.py`, `trip_rules.py` | The simple rules that the judge has to beat |
 | `store.py` | The database, which is also the job queue |
 | `web.py`, `accounts.py`, `static/` | The page, and signing in |

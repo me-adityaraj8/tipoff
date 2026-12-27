@@ -53,6 +53,23 @@ Both are free and optional. The page answers the chat and GitHub judges the deal
 
 Langfuse gets the steps, times and tokens of each run, but nothing that people write.
 
+## Ask a hosted Tipoff from another AI app
+
+The README shows how to connect an app over MCP. To let it read the hosted data, put these two in a file called `.env.live`, next to `.env`. Git ignores it, because the address contains a password.
+
+```
+TIPOFF_DATABASE_URL=
+TIPOFF_OWNER_EMAIL=
+```
+
+The first is the connection string from Neon. The second is the address you sign in with, so that only your own watches are shown. Then tell the app to use that file:
+
+```json
+"args": ["--directory", "/path/to/tipoff", "run", "--env-file", ".env.live", "tipoff", "mcp"]
+```
+
+Don't put these in `.env`. The copy of Tipoff on your computer would then check prices for the hosted one too.
+
 ## A front page that never sleeps
 
 GitHub Pages can show the landing page, even while Render sleeps. The page wakes Tipoff in the background, and a click on "Get started" waits until it's up. Share this page's address, not Render's. Opening Render's own address can still show the error.

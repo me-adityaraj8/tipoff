@@ -66,7 +66,11 @@ ALERTS = """
 class Store:
     person: int | None = None  # whose things it shows
 
-    def __init__(self, url: str):
+    def __init__(self, url: str, read_only: bool = False):
+        def prepare(conn: psycopg.Connection) -> None:
+            if read_only:
+                conn.read_only = True  # then Postgres itself refuses every change
+
         try:
             psycopg.connect(url, connect_timeout=5).close()  # says so at once if it isn't running
         except psycopg.OperationalError:
@@ -78,6 +82,7 @@ class Store:
             timeout=5,
             open=False,
             check=self._check_connection,
+            configure=prepare,
             kwargs={"row_factory": dict_row},
         )
         self.pool.open(wait=True)

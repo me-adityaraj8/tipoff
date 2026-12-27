@@ -137,14 +137,14 @@ def test_two_people_can_watch_the_same_thing(two):
 
 
 def test_the_chat_agent_only_reaches_your_own_watches(store, shops, ai, settings, two):
-    from tipoff.chat import Chat
+    from tipoff.chat import Chat, explanation
 
     _, _, watch = two
     ben = people(store)[1]["id"]
     chat = Chat(ai, store, shops.catalog, shops.fetcher, shops.google, settings).of(store.of(ben))
     assert "iPhone" not in chat._opening([], "hello")
     with pytest.raises(NoSuchWatch):
-        chat._explanation(watch)
+        explanation(chat.store, watch)
 
 
 def test_every_way_in_needs_you_to_sign_in(visit):
