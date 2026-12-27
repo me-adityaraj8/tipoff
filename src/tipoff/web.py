@@ -80,6 +80,11 @@ class NewPassword(BaseModel):
     password: ShortText
 
 
+class YesOrNo(BaseModel):
+    id: str
+    yes: bool
+
+
 class Link(BaseModel):
     link: str
 
@@ -392,6 +397,14 @@ def create_app(
     @app.post("/api/chat", dependencies=slow)
     def say(message: Message, mine: Mine) -> StreamingResponse:
         return Answer(_as_lines(chat.of(mine).send(message.text)))
+
+    @app.get("/api/chat/question")
+    def waiting_question(mine: Mine) -> dict | None:
+        return mine.chat_question()
+
+    @app.post("/api/chat/answer", dependencies=slow)
+    def answer_question(answer: YesOrNo, mine: Mine) -> StreamingResponse:
+        return Answer(_as_lines(chat.of(mine).reply(answer.id, answer.yes)))
 
     @app.delete("/api/chat")
     def clear_chat(mine: Mine) -> dict:

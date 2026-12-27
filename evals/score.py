@@ -285,7 +285,10 @@ def _mistake(request: Request, ai: AI, store: ScratchStore) -> str | None:
     shops = MadeUpShops(found, pages)
     no_google = Google(None, "IN", "INR", shops)  # these messages are all about shopping
     try:
-        *_, last = Chat(ai, store, shops, shops, no_google, Settings(_env_file=None)).send(request.says)
+        chat = Chat(ai, store, shops, shops, no_google, Settings(_env_file=None))
+        *_, last = chat.send(request.says)
+        while "ask" in last:  # say yes to everything, so that it only passes if it asked for the right thing
+            *_, last = chat.reply(last["ask"]["id"], True)
     except AgentError as problem:
         return f"No answer. {problem}"
 

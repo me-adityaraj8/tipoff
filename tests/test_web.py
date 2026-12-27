@@ -323,6 +323,19 @@ def test_the_chat_shows_its_steps_and_then_the_answer(web, pretend):
     assert [m["text"] for m in web.get("/api/chat").json()] == ["Any lamps?", "Found none."]
 
 
+def test_the_page_can_ask_first_and_send_the_answer(web, pretend, store):
+    watch = store.add_watch(described())
+    pretend.will(uses("pause_or_stop", watches=[watch.id], to="paused"), says("Paused."))
+    asked = chat_lines(web, "Pause it")[-1]["ask"]
+    waiting = web.get("/api/chat/question").json()  # after reloading the page
+    assert (waiting["id"], waiting["questions"]) == (asked["id"], asked["questions"])
+
+    response = web.post("/api/chat/answer", json={"id": asked["id"], "yes": True})
+    assert json.loads(response.text.splitlines()[-1]) == {"answer": "Paused."}
+    assert store.get_watch(watch.id).status == "paused"
+    assert web.get("/api/chat/question").json() is None
+
+
 def test_a_chat_problem_is_shown_as_a_message(web, pretend):
     pretend.will(stops("content_filter"))
 

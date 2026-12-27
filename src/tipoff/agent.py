@@ -1,7 +1,7 @@
 """The agent loop.
 
 Ask the AI, run the tools it picks, hand back the results, and repeat until it has an answer.
-The chat and the judge both use this loop. They differ only in their instructions and tools.
+The judge uses this loop. The chat does the same in chat_graph.py, as a graph that can also wait for a yes.
 
 It speaks the form of API that Groq and most other providers share, so another one is a change of settings.
 
@@ -26,6 +26,7 @@ from tipoff.tracing import OFF, Nothing, Tracing, failed
 if TYPE_CHECKING:
     import openai
     from openai.types.chat import ChatCompletion, ChatCompletionMessageToolCall
+    from openai.types.chat.chat_completion import Choice
 
 log = logging.getLogger("tipoff")
 
@@ -33,6 +34,9 @@ MAX_STEPS = 8
 HAND_IN = "answer"  # the tool that ends a run whose answer has a fixed form
 GARBLED = "tool_use_failed"  # what Groq calls a tool call that it refused
 MAX_TOKENS = 3000  # per answer, including its thinking. Free limits count it before the answer is written
+
+
+NO_KEY = "There's no AI key yet, so the AI is off."
 
 
 class AgentError(Problem):
@@ -47,6 +51,8 @@ class Tool:
     description: str
     input: type[BaseModel]
     run: Callable[[Any], str]
+    ask: Callable[[Any], dict] | None = None  # what the person must say yes to first. Only the chat can ask
+    keep: bool = False  # whether its results may be saved while waiting for the person
 
     @property
     def definition(self) -> dict:
@@ -98,7 +104,7 @@ class AI:
     ) -> Iterator[Step | Answer]:
         """Yield each Step as it happens, and an Answer at the end."""
         if not self.has_key:
-            raise AgentError("There's no AI key yet, so the AI is off.")
+            raise AgentError(NO_KEY)
         trace = self.tracing.start(purpose, "agent", input=messages)
         try:
             for event in self._steps(purpose, instructions, messages, tools, answer_as, trace):
@@ -120,16 +126,11 @@ class AI:
         messages = [{"role": "system", "content": instructions}, *messages]
         tool_named = {tool.name: tool for tool in tools}
         for _ in range(MAX_STEPS):
-            choice = self._ask(purpose, messages, tools, None if tools else answer_as, trace).choices[0]
-            calls = choice.message.tool_calls or []
-            if choice.finish_reason not in ("stop", "tool_calls"):  # any tool call in it may be incomplete
-                raise AgentError(unfinished(choice.finish_reason))
-            messages.append(_to_send_back(choice.message.content, calls))
+            choice = self.ask(purpose, messages, tools, None if tools else answer_as, trace).choices[0]
+            calls, text = read_reply(choice)
+            messages.append(to_send_back(choice.message.content, calls))
 
             if not calls:
-                text = (choice.message.content or "").strip()
-                if not text:
-                    raise AgentError("The AI sent an empty answer. Please try again.")
                 if answer_as and tools and not _fits(answer_as, text):
                     messages.append({"role": "user", "content": "Give that answer again, as JSON only."})
                     tools = []  # without tools, the form is enforced
@@ -142,12 +143,13 @@ class AI:
                     yield Answer(call.function.arguments)
                     return
                 if call.function.name != HAND_IN:
-                    yield Step(call.function.name, _inputs(call))
-                result = _use(tool_named.get(call.function.name), call, trace)
+                    yield Step(call.function.name, inputs_of(call))
+                result = use(tool_named.get(call.function.name), call, trace)
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
         raise AgentError("That took too many steps, so I stopped.")
 
-    def _ask(self, purpose, messages, tools, answer_as, trace) -> ChatCompletion:
+    def ask(self, purpose, messages, tools, answer_as, trace) -> ChatCompletion:
+        """One question to the AI, within the daily limit."""
         self.check_limit()
         import openai
 
@@ -237,7 +239,18 @@ def _plain(schema: Any, parts: dict) -> Any:
     }
 
 
-def _to_send_back(text: str | None, calls: list[ChatCompletionMessageToolCall]) -> dict:
+def read_reply(choice: Choice) -> tuple[list[ChatCompletionMessageToolCall], str]:
+    """The tools it wants to use, or else its answer."""
+    if choice.finish_reason not in ("stop", "tool_calls"):  # any tool call in it may be incomplete
+        raise AgentError(unfinished(choice.finish_reason))
+    calls = choice.message.tool_calls or []
+    text = (choice.message.content or "").strip()
+    if not calls and not text:
+        raise AgentError("The AI sent an empty answer. Please try again.")
+    return calls, text
+
+
+def to_send_back(text: str | None, calls: list[ChatCompletionMessageToolCall]) -> dict:
     """What the AI said, as part of the next request. Its reasoning stays out: some providers refuse it."""
     message: dict[str, Any] = {"role": "assistant", "content": text or ""}
     if calls:
@@ -260,7 +273,7 @@ def _fits(shape: type[BaseModel], text: str) -> bool:
     return True
 
 
-def _inputs(call: ChatCompletionMessageToolCall) -> dict:
+def inputs_of(call: ChatCompletionMessageToolCall) -> dict:
     try:
         inputs = json.loads(call.function.arguments)
     except ValueError:
@@ -268,10 +281,10 @@ def _inputs(call: ChatCompletionMessageToolCall) -> dict:
     return inputs if isinstance(inputs, dict) else {}
 
 
-def _use(tool: Tool | None, call: ChatCompletionMessageToolCall, trace: Any) -> str:
+def use(tool: Tool | None, call: ChatCompletionMessageToolCall, trace: Any) -> str:
     """Run one tool, as one step of the trace."""
     name = tool.name if tool else "a tool that doesn't exist"  # the AI made that name up, from anything
-    step = trace.start_observation(name=name, as_type="tool", input=_inputs(call))
+    step = trace.start_observation(name=name, as_type="tool", input=inputs_of(call))
     result = _run(tool, call)
     step.update(output=result, level="WARNING" if result.startswith("Error: ") else None)
     step.end()

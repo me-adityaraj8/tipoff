@@ -191,6 +191,11 @@ main { min-width: 0; margin: .5rem .5rem .5rem 0; border: 1px solid var(--line);
 .transcript .step { display: flex; align-items: center; gap: .5rem; color: var(--soft); font-size: .8125rem; }
 .transcript .working .icon { opacity: 0; }
 .transcript .working { color: var(--blue); }
+.transcript .ask { max-width: 30rem; padding: .875rem 1rem 1rem; border: 1px solid var(--edge); border-radius: .75rem; background: var(--panel); font-size: .9375rem; }
+.ask strong { font-weight: 550; }
+.ask ul { display: grid; gap: .125rem; margin: .25rem 0 0; color: var(--soft); overflow-wrap: anywhere; }
+.ask ul + strong { display: block; margin-top: .75rem; }
+.ask-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .875rem; }
 
 /* --- deals ---------------------------------------------------------------------- */
 

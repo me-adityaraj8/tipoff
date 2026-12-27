@@ -17,6 +17,7 @@ from pretend_ai import says, stops, uses
 from pydantic import BaseModel
 
 from tipoff.agent import AI, AgentError, Tool
+from tipoff.chat import Chat
 from tipoff.evidence import Case, from_listing
 from tipoff.judge import JudgeError
 from tipoff.models import Problem
@@ -222,6 +223,21 @@ def test_the_teams_words_can_be_recorded_in_full(pretend, store, shops, full):
     the_team_answers(pretend, shops)
     judge(pretend, store, shops, full)
     assert "a private reason" in full.everything()
+
+
+def test_the_chat_is_recorded_without_anyones_words_before_and_after_a_yes(pretend, store, shops, private):
+    watch = store.add_watch(described(title="A private phone"))
+    ai = traced(pretend, store, private)
+    chat = Chat(ai, store, shops.catalog, shops.fetcher, shops.google, Settings(_env_file=None))
+    pretend.will(
+        uses("pause_or_stop", watches=[watch.id], to="paused"), says("Your private phone is paused.")
+    )
+    *_, asked = chat.send("Pause my private phone")
+    list(chat.reply(asked["ask"]["id"], True))
+
+    assert private.spans()["pause_or_stop"]["inside"] == "chat"
+    assert len(private.traces()) == 2  # nobody knows how long the answer takes, so each part is one
+    assert "private" not in private.everything()
 
 
 # --- turning it on ----------------------------------------------------------------

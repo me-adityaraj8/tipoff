@@ -185,6 +185,30 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- A chat message that's being worked on, or that waits for a yes. LangGraph's own tables hold the rest of it,
+-- under the same id. They know nothing about people, so the trigger empties them whenever a row here goes.
+CREATE TABLE IF NOT EXISTS chat_runs (
+    id         text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    person_id  bigint      REFERENCES people ON DELETE CASCADE,
+    asked      text        NOT NULL,                     -- the person's message
+    steps      text[]      NOT NULL DEFAULT '{}',
+    questions  jsonb,                                    -- what the person has to say yes to
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS chat_runs_of ON chat_runs (person_id);
+
+CREATE OR REPLACE FUNCTION forget_checkpoints() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF to_regclass('checkpoint_writes') IS NOT NULL THEN -- LangGraph creates its tables at the first chat
+        DELETE FROM checkpoints WHERE thread_id = OLD.id;
+        DELETE FROM checkpoint_blobs WHERE thread_id = OLD.id;
+        DELETE FROM checkpoint_writes WHERE thread_id = OLD.id;
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE OR REPLACE TRIGGER forget_checkpoints AFTER DELETE ON chat_runs
+    FOR EACH ROW EXECUTE FUNCTION forget_checkpoints();
+
 -- Columns added later, for a database that already had these tables.
 ALTER TABLE watches ADD COLUMN IF NOT EXISTS picture text;
 ALTER TABLE decisions ADD COLUMN IF NOT EXISTS check_first text NOT NULL DEFAULT '';

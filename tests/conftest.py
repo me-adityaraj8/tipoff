@@ -53,6 +53,7 @@ def store(_store):
             "watches",
             "ai_runs",
             "chat_messages",
+            "chat_runs",
             "shop_lists",
             "sites",
             "workers",

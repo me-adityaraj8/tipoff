@@ -110,9 +110,8 @@ async function send(event) {
   if (!text || $("send").disabled) return;
   if (!state?.ai.on) return openForm();
   clear();
-  $("send").disabled = true;
-  await chat(text);
-  $("send").disabled = false;
+  add("said-person", text);
+  await chat("/api/chat", { text });
 }
 
 export function clear() {
@@ -133,18 +132,37 @@ function add(kind, text) {
 }
 
 async function showChat() {
-  const messages = await api("GET", "/api/chat");
+  const [messages, waiting] = await Promise.all([api("GET", "/api/chat"), api("GET", "/api/chat/question")]);
   $("transcript").replaceChildren();
-  $("conversation").hidden = !messages.length;
-  $("examples").hidden = messages.length > 0;
+  $("conversation").hidden = !messages.length && !waiting;
+  $("examples").hidden = !$("conversation").hidden;
   for (const message of messages) {
     message.steps.forEach((step) => add("step", step));
     add(message.role === "person" ? "said-person" : "said-tipoff", message.text);
   }
+  if (!waiting) return;
+  add("said-person", waiting.asked);
+  waiting.steps.forEach((step) => add("step", step));
+  ask(waiting);
 }
 
-async function chat(text) {
-  add("said-person", text);
+/** Something that needs a yes. Until then, nothing happens. */
+function ask({ id, questions }) {
+  const answer = (yes) => {
+    box.remove();
+    chat("/api/chat/answer", { id, yes });
+  };
+  const verbs = new Set(questions.map(({ yes }) => yes));
+  const box = add("ask", el("div", { role: "group", "aria-label": "Tipoff needs your yes" },
+    questions.map(({ text, items }) => [el("strong", {}, text), el("ul", {}, items.map((item) => el("li", {}, item)))]).flat(),
+    el("div", { class: "ask-row" },
+      el("button", { class: "button main small", type: "button", onclick: () => answer(true) }, verbs.size === 1 ? `Yes, ${[...verbs][0].toLowerCase()}` : "Yes, do it"),
+      el("button", { class: "button small", type: "button", onclick: () => answer(false) }, "No, leave it"))));
+}
+
+async function chat(path, body) {
+  for (const old of $("transcript").querySelectorAll(".ask")) old.remove(); // a new message replaces it
+  $("send").disabled = true;
   let working = add("step working", "Thinking");
   let thinking = true;
   const finish = () => {
@@ -153,10 +171,11 @@ async function chat(text) {
     thinking = false;
   };
   try {
-    for await (const event of stream("/api/chat", { text })) {
+    for await (const event of stream(path, body)) {
       finish();
       if (event.step) working = add("step working", event.step);
       if (event.answer) add("said-tipoff", event.answer);
+      if (event.ask) ask(event.ask);
       if (event.error) add("trouble", event.error);
     }
   } catch (problem) {
@@ -164,5 +183,6 @@ async function chat(text) {
     add("trouble", problem instanceof TypeError ? "The connection to Tipoff was lost." : problem.message);
   }
   finish();
+  $("send").disabled = false;
   await after();
 }

@@ -45,7 +45,7 @@ They come from Tipoff's [test set](evals/listings.toml). Fixed rules catch the m
 - **Alerts you can check.** Every deal comes with its evidence: the exact version, the shop's own page, how old its web address is, and what other shops ask.
 - **Reasons for the silence.** Everything it turned down is listed, with why.
 - **Nothing to keep open.** Checks run in the background. Alerts reach you on the page, on Telegram or by email.
-- **A chat to manage it,** once the AI is on. "Make that 90k." "Why didn't you tell me about the cheaper one?"
+- **A chat to manage it,** once the AI is on. "Make that 90k." "Why didn't you tell me about the cheaper one?" Before it pauses or stops a watch, it asks you.
 
 It watches products, flights, hotels and events. It never buys anything. The live site watches products only. Its AI runs on a free plan that everyone shares, so on a busy day it can run out. Then the chat pauses, and listings the AI should judge wait for a later check.
 
@@ -70,8 +70,9 @@ Plain code decides whatever can be decided exactly: prices, limits, dates and st
 
 | Part | How it's built |
 |---|---|
-| **Agent loop without a framework** | About 300 lines in [`agent.py`](src/tipoff/agent.py): typed tools, structured answers, a second try after a garbled tool call, a step limit and a daily token limit. The judge and the chat share it |
+| **Agent loop without a framework** | About 300 lines in [`agent.py`](src/tipoff/agent.py): typed tools, structured answers, a second try after a garbled tool call, a step limit and a daily token limit. The judge runs on it, and the chat uses its parts |
 | **A team of agents, with LangGraph** | In [`team.py`](src/tipoff/team.py), a planner decides what to look up, researchers work side by side, a judge decides, and a critic can send an approval back once. `TIPOFF_JUDGE=team` turns it on |
+| **A person decides, with LangGraph checkpoints** | In [`chat_graph.py`](src/tipoff/chat_graph.py), the chat stops with `interrupt()` before it pauses or stops a watch, and saves itself in Postgres. The answer can come days later, after a restart. The yes is a click that never passes through the AI, and it counts once, only for what was shown |
 | **Every AI run traced, without anyone's words** | With [Langfuse](https://langfuse.com), in [`tracing.py`](src/tipoff/tracing.py): each request, tool, token count and failure. A list of what may leave keeps messages, watches and listings here. Only scoring, where everything is made up, sends the text too |
 | **An MCP server for other AI apps** | In [`mcp_server.py`](src/tipoff/mcp_server.py), four tools let an app such as Cursor ask what Tipoff is watching and why it stayed quiet. They can only read, and Postgres itself refuses anything else |
 | **Built for hostile listings** | Strangers write the listings, and some may try to trick the AI. The judge's tools can only read, and code checks its answer, so it can't approve a price over your limit or change a link |
@@ -97,7 +98,7 @@ The AI is the free gpt-oss-120b, scored once on 27 December 2026. Another run ca
 
 **The team wasn't better than one agent.** It missed one real deal, a pre-owned PS5, and used 88,551 tokens where one agent used 16,343. That's over five times as much, so one agent is the default. A single miss in one run is too little to call the team worse.
 
-The chat understood 13 of 15 made-up messages in its first run. The two it missed were changes to an existing watch. I've since fixed what caused that. One of the two now works, and the other hasn't been tried again yet.
+The chat understood 13 of 15 made-up messages in its first run. The two it missed were changes to an existing watch. I've since fixed what caused that, and both work now: one with the same model, the other with its smaller sister, gpt-oss-20b. I haven't repeated the whole run since the chat learned to ask first.
 
 I wrote the listings myself, together with the agent's instructions, so they show how Tipoff handles traps I know about, not every trap there is. To repeat this for free, set up [the code](#work-on-the-code) and run `uv run evals/score.py`. With `--ai` and a free key it also scores both AI judges and the chat, and shows how much of the free limit each one uses. If Langfuse is set up, you can open each of those runs there and read it step by step.
 
@@ -168,6 +169,7 @@ The tests use a real Postgres, and stand-ins for the AI, Langfuse, Google, the s
 | `matching.py`, `evidence.py`, `investigate.py` | The checks on one listing, and what each of them found |
 | `drops.py` | Price history: what's usual, what's a real drop, and what's news |
 | `agent.py`, `judge.py`, `chat.py` | The agent loop, and the two agents that use it |
+| `chat_graph.py` | The chat as a graph that can wait for a yes, built with LangGraph |
 | `team.py` | The judge as a team of agents, built with LangGraph and LangChain |
 | `tracing.py` | What Langfuse gets to see of an AI run, and what it doesn't |
 | `mcp_server.py` | What other AI apps can ask Tipoff |

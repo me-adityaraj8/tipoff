@@ -101,6 +101,8 @@ A deal can also be taken back. If a later look finds a problem, its card says so
 | The AI is an open model on Groq's free plan, asked through the form of API that most providers share | Nothing to pay, and by default Groq doesn't keep what it's sent. Another provider is a change of settings | Small limits per minute and per day, so it can be slow | The free plan ends, or its limits are too small |
 | Langfuse records AI runs, but on the live site only their shape: steps, time, tokens and failures | You can see where a run went wrong or got slow, and no other company gets people's messages | You can't read what was said in a live run. To see that, repeat it with made-up listings | People agree to share their runs |
 | The filter for that is ours, right before sending, and lists what may leave | Langfuse's own filter can't change the text of an error, which can repeat an answer | A new field from Langfuse stays out until it's added | Langfuse's filter covers errors too |
+| The chat asks before it pauses or stops a watch, and before nothing else | That's the mistake you wouldn't notice: the deals just never come. A new watch or price is there to see | One more click | People delete things, or spend money, from the chat. Then that needs a yes too |
+| A chat that waits for a yes is saved with LangGraph's checkpoints, in Tipoff's own database | A free host falls asleep, so the answer often comes to another process. Only the last state is saved, without what the shops said, which Shopify's rules ask for | LangGraph has tables of its own, which know nothing about people. A trigger empties them along with Tipoff's row | Many chats wait at once, and the tables grow |
 | The MCP server runs on your own computer and only reads. Its database connection refuses changes | Other AI apps can answer questions about your watches. No address to protect, and a trick in a listing can't change anything | You can't start a watch from there, and the app needs the code and the database's address | People without the code want it, then it goes online with a sign-in |
 | A daily limit on AI use | A bug can't use up everyone's share | Judging waits until tomorrow once it's reached | The limit is hit on more than 2 days a week |
 
@@ -134,7 +136,7 @@ Listings are written by strangers, and some may try to trick the AI. So:
 
 - The judge can only read. It has no way to change a watch, send a message or spend money.
 - Code checks its answer. It can't approve something over your price, or change a price or a link.
-- The chat agent can start, change, pause and stop watches. Stopping keeps the watch, so a mistake can be undone.
+- The chat agent can start and change watches. Pausing or stopping one needs a click from the person, which never passes through the AI. So a listing that talks the AI into it only gets a question asked. Stopping keeps the watch, so a mistake can be undone.
 
 ## When something breaks
 

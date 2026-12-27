@@ -564,6 +564,11 @@ class Store:
     def wipe_expired_details(self) -> None:
         """Shopify lets apps keep catalog prices for 10 minutes and titles for 24 hours."""
         with self.pool.connection() as conn:
+            # What's left of a chat that was cut off, and questions that nobody answered for a week
+            conn.execute(
+                "DELETE FROM chat_runs WHERE created_at < now() - "
+                "CASE WHEN questions IS NULL THEN interval '10 minutes' ELSE interval '7 days' END"
+            )
             conn.execute(
                 "UPDATE decisions SET price = NULL "
                 "WHERE source = 'catalog' AND decided_at < now() - interval '10 minutes'"
@@ -741,8 +746,47 @@ class Store:
                 [self.person, asked, self.person, answer, steps],
             )
 
+    def start_chat_run(self, asked: str) -> str:
+        """Everything saved for this message goes along with this row, so an unfinished one ends here."""
+        with self.pool.connection() as conn:
+            conn.execute(f"DELETE FROM chat_runs WHERE {MINE}", {"me": self.person})
+            row = conn.execute(
+                "INSERT INTO chat_runs (person_id, asked) VALUES (%s, %s) RETURNING id", [self.person, asked]
+            ).fetchone()
+        return row["id"]
+
+    def wait_for_yes(self, run: str, questions: list[dict], steps: list[str]) -> None:
+        with self.pool.connection() as conn:
+            conn.execute(
+                "UPDATE chat_runs SET questions = %s, steps = %s WHERE id = %s",
+                [Jsonb(questions), steps, run],
+            )
+
+    def chat_question(self) -> dict | None:
+        """What the chat is waiting for, if anything."""
+        with self.pool.connection() as conn:
+            return conn.execute(
+                "SELECT id, asked, steps, questions, created_at FROM chat_runs "
+                f"WHERE {MINE} AND questions IS NOT NULL",
+                {"me": self.person},
+            ).fetchone()
+
+    def take_chat_question(self, run: str) -> dict | None:
+        """Hands it out once, so a second click finds nothing to answer."""
+        with self.pool.connection() as conn:
+            return conn.execute(
+                "UPDATE chat_runs SET questions = NULL, created_at = now() "
+                f"WHERE id = %(run)s AND {MINE} AND questions IS NOT NULL RETURNING id, asked, steps",
+                {"run": run, "me": self.person},
+            ).fetchone()
+
+    def end_chat_run(self, run: str) -> None:
+        with self.pool.connection() as conn:
+            conn.execute("DELETE FROM chat_runs WHERE id = %s", [run])
+
     def clear_chat(self) -> None:
         with self.pool.connection() as conn:
+            conn.execute(f"DELETE FROM chat_runs WHERE {MINE}", {"me": self.person})
             conn.execute(f"DELETE FROM chat_messages WHERE {MINE}", {"me": self.person})
 
 

@@ -33,6 +33,11 @@ def uses(tool: str, **inputs) -> dict:
     return {"tool": tool, "input": inputs, "finish_reason": "tool_calls"}
 
 
+def uses_all(*calls: dict) -> dict:
+    """Several tools at once."""
+    return {"calls": list(calls), "finish_reason": "tool_calls"}
+
+
 def stops(reason: str) -> dict:
     return {"content": "{", "finish_reason": reason}
 
@@ -81,9 +86,15 @@ class PretendAI:
         if isinstance(turn, httpx2.Response):
             return turn
         message = {"role": "assistant", "content": turn.get("content"), "reasoning": "Hm."}
-        if "tool" in turn:
-            asked = {"name": turn["tool"], "arguments": json.dumps(turn["input"])}
-            message["tool_calls"] = [{"id": f"call_{next(_ids)}", "type": "function", "function": asked}]
+        if calls := turn.get("calls") or ([turn] if "tool" in turn else []):
+            message["tool_calls"] = [
+                {
+                    "id": f"call_{next(_ids)}",
+                    "type": "function",
+                    "function": {"name": call["tool"], "arguments": json.dumps(call["input"])},
+                }
+                for call in calls
+            ]
         reply = {
             "id": f"chatcmpl-{next(_ids)}",
             "object": "chat.completion",

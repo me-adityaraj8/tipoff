@@ -148,13 +148,13 @@ def test_a_watch_that_makes_no_sense_is_refused_with_a_reason(
 # --- managing watches -----------------------------------------------------------
 
 
-def test_it_can_change_and_pause_a_watch(chat, pretend, store):
+def test_it_can_change_a_watch(chat, pretend, store):
     watch = store.add_watch(described(wants="Any colour"))
-    pretend.will(change_watch(watch.id, target_price=90_000, status="paused"), says("Done."))
-    say(chat, "Make it 90k and pause it")
+    pretend.will(change_watch(watch.id, target_price=90_000), says("Done."))
+    say(chat, "Make it 90k")
 
     watch = store.get_watch(watch.id)
-    assert (watch.target_price, watch.status, watch.wants) == (90_000_00, "paused", "Any colour")
+    assert (watch.target_price, watch.status, watch.wants) == (90_000_00, "active", "Any colour")
 
 
 @pytest.mark.parametrize("same", [None, []], ids=["null", "an empty list"])
@@ -167,12 +167,9 @@ def test_lists_can_be_left_as_they_are(chat, pretend, store, same):
     assert (watch.target_price, watch.avoid) == (90_000_00, ["refurbished"])
 
 
-def test_stopping_keeps_the_watch_so_it_can_be_undone(chat, pretend, store):
+def test_a_stopped_watch_can_be_brought_back(chat, pretend, store):
     watch = store.add_watch(described())
-    pretend.will(change_watch(watch.id, status="stopped"), says("Stopped."))
-    say(chat, "Stop watching the iPhone")
-    assert store.list_watches() == []
-
+    store.change_watch(watch.id, status="stopped")
     pretend.will(change_watch(watch.id, status="active"), says("It's back."))
     say(chat, "Oops, bring it back")
     assert f'"watch": {watch.id}' in opening(pretend)  # or it couldn't know which one is meant
@@ -180,8 +177,8 @@ def test_stopping_keeps_the_watch_so_it_can_be_undone(chat, pretend, store):
 
 
 def test_changing_a_watch_that_does_not_exist_is_explained(chat, pretend):
-    pretend.will(change_watch(999, status="paused"), says("I can't find it."))
-    say(chat, "Pause it")
+    pretend.will(change_watch(999, target_price=5), says("I can't find it."))
+    say(chat, "Make it cheaper")
 
     [result] = pretend.tool_results()
     assert result.startswith("Error: ")
