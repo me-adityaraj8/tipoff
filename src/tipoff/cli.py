@@ -13,13 +13,12 @@ import signal
 import socket
 import sys
 import threading
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import uvicorn
 
 from tipoff.accounts import Accounts
-from tipoff.agent import Claude
+from tipoff.agent import AI
 from tipoff.ages import Ages
 from tipoff.alerts import Sender, senders
 from tipoff.chat import Chat
@@ -41,7 +40,7 @@ from tipoff.store import Store
 from tipoff.web import create_app
 
 if TYPE_CHECKING:
-    import anthropic
+    import openai
 
 
 SHARE_SEARCHES_FOR = 300  # seconds
@@ -58,11 +57,11 @@ class Tipoff:
         )
         fetcher = Fetcher(own_port=settings.port, own_host=settings.page_host)
         google = Google(settings.serpapi_key, settings.country, settings.currency, fetcher)
-        self.claude = Claude(claude_client(settings), self.store, settings.model, settings.ai_limit_per_day)
+        self.ai = AI(ai_client(settings), self.store, settings.model, settings.ai_tokens_per_day)
 
         judge = RuleJudge()
-        if self.claude.has_key:
-            judge = ai_judge(settings, self.claude, catalog, fetcher)
+        if self.ai.has_key:
+            judge = ai_judge(settings, self.ai, catalog, fetcher)
             self.store.reopen_what_rules_turned_down()
         big_shops = BigShops(self.store, fetcher, SHOPS if settings.big_shops else [])
         find = Finder(catalog, big_shops, google, fetcher)
@@ -82,7 +81,7 @@ class Tipoff:
             ]
         )
 
-        chat = Chat(self.claude, self.store, catalog, fetcher, google, settings)
+        chat = Chat(self.ai, self.store, catalog, fetcher, google, settings)
         accounts = None
         if settings.accounts:
             home = settings.address or f"http://127.0.0.1:{settings.port}"
@@ -96,25 +95,23 @@ class Tipoff:
         self.store.note_worker(f"{socket.gethostname()} {os.getpid()}")
 
 
-def ai_judge(settings: Settings, claude: Claude, catalog: Catalog, fetcher: Fetcher) -> JudgeAgent:
+def ai_judge(settings: Settings, ai: AI, catalog: Catalog, fetcher: Fetcher) -> JudgeAgent:
     if settings.judge == "single":
-        return JudgeAgent(claude, catalog, fetcher)
+        return JudgeAgent(ai, catalog, fetcher)
     from tipoff.team import JudgeTeam  # LangGraph is slow to load, so only the team loads it
 
-    return JudgeTeam(claude, catalog, fetcher)
+    return JudgeTeam(ai, catalog, fetcher)
 
 
-def claude_client(settings: Settings) -> "anthropic.Anthropic | None":
-    """None when there's surely no key and no sign-in. The library is slow to load, so it's left out then."""
-    key = settings.anthropic_api_key
-    named = any(value for name, value in os.environ.items() if name.startswith("ANTHROPIC_"))
-    signed_in = (Path.home() / ".config" / "anthropic").exists() or os.name == "nt"
-    if not (key and key.get_secret_value()) and not named and not signed_in:
+def ai_client(settings: Settings) -> "openai.OpenAI | None":
+    """None without a key. The library is slow to load, so it's left out then."""
+    if not (settings.ai_key and settings.ai_key.get_secret_value()):
         return None
-    import anthropic
+    import openai
 
-    # Without a key, the library looks for a browser sign-in made with "ant auth login".
-    return anthropic.Anthropic(api_key=key.get_secret_value() if key else None, timeout=90)
+    # Free limits are counted per minute, so a request may have to wait for its turn and try again.
+    key = settings.ai_key.get_secret_value()
+    return openai.OpenAI(api_key=key, base_url=settings.ai_address, timeout=90, max_retries=4)
 
 
 def main() -> None:
@@ -148,7 +145,7 @@ def run(settings: Settings, what: str) -> None:
     if what != "page":
         tipoff.background.start()
     try:
-        if not tipoff.claude.has_key:
+        if not tipoff.ai.has_key:
             print("The AI is off, so simple rules judge the deals. The README says how to turn it on.")
         if listener:
             home = settings.address or f"http://127.0.0.1:{settings.port}"

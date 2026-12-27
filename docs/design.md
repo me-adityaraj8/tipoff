@@ -50,11 +50,11 @@ One check goes like this:
 2. **Search.** Shopify's catalog and the big shops, at the same time. For a trip, one search.
 3. **Compare.** Plain code drops anything over your price, out of stock, second-hand when you asked for new, or already judged.
 4. **Verify.** Plain code checks the exact version, opens the shop's own page, looks up how old its web address is, and compares the price with other shops. Each check leaves a piece of evidence: yes, no, careful, or unknown. A "no" turns the listing down.
-5. **Judge.** Claude reads what's left, with the evidence. It can look further. If it approves a listing whose title looked wrong, the facts are checked once more.
+5. **Judge.** The AI reads what's left, with the evidence. It can look further. If it approves a listing whose title looked wrong, the facts are checked once more.
 6. The decisions, the evidence, the alert and the time of the next check are saved together, or not at all.
 7. A sender delivers the alert to each channel and retries the ones that fail.
 
-Most checks stop at step 3, so the AI costs nothing.
+Most checks stop at step 3, so the AI isn't asked at all.
 
 Without a key, simple rules do step 5. For trips they look at how long the flight takes, how guests rate the hotel, and whether the ticket site is a reseller.
 Once you turn on the AI, it also looks at what the rules had turned down.
@@ -63,7 +63,7 @@ A deal can also be taken back. If a later look finds a problem, its card says so
 
 ## Who decides what
 
-| Code decides | Claude decides |
+| Code decides | The AI decides |
 |---|---|
 | Price, limit, currency, stock, dates | Whether a listing is really the item, when words alone don't settle it |
 | Whether a version fits: 256 GB isn't 128 GB | What a description means, such as "with exchange" |
@@ -82,7 +82,7 @@ A deal can also be taken back. If a later look finds a problem, its card says so
 
 | Decision | Solves | Worsens | Change it when |
 |---|---|---|---|
-| Code checks prices, AI judges them | Low cost, and the same input gives the same check | Two parts to understand instead of one | More than 1 in 10 real deals are missed by the price filter |
+| Code checks prices, AI judges them | Few AI requests, and the same input gives the same check | Two parts to understand instead of one | More than 1 in 10 real deals are missed by the price filter |
 | Postgres is also the job queue | No extra service to run, and a check and its alert are saved together | Slower than a dedicated queue | Checks run more than 5 minutes late with 10 workers |
 | Every chat message starts a fresh agent run, which is told what was said before | Nothing is hidden: you can print exactly what the agent knew. Shop data never piles up in the chat, which Shopify's rules ask for | It may search again for something it just found | Answers often depend on details of an earlier search |
 | Our own agent loop, not a hosted one | Everything stays in one database, and you can explain every line | We handle retries and limits ourselves | Agents need to run for more than 5 minutes |
@@ -96,9 +96,10 @@ A deal can also be taken back. If a later look finds a problem, its card says so
 | Ticket prices come from the ticket page, not from Google | Google's event results have no prices. Pasted links work without a key | Up to four more pages to open in each check, and some can't be read | Fewer than half of the pages can be read |
 | All four kinds share one table of watches | The queue, alerts, chat and page work for each of them, with no copies | Some columns stay empty, such as the route of a phone | A fifth kind needs columns that no other kind uses |
 | The page looks deals from Shopify's catalog up again when you open it | You see today's price, or that it's sold out, not what was true hours ago | One more request, and no price while Shopify's search is down | Shopify allows keeping prices for longer |
-| Everything runs in containers that restart themselves | It starts with one command, and keeps going after a crash or a restart | A browser sign-in to Claude doesn't reach into a container, so it needs a key | It moves to a server |
+| Everything runs in containers that restart themselves | It starts with one command, and keeps going after a crash or a restart | Docker has to be installed | It moves to a server |
 | On free hosting, GitHub starts one round of checks every two hours | Costs nothing, and the page may sleep | Checks can start late, and at most every two hours | You need checks every hour, then a worker that's always on |
-| A daily limit on AI spending | A bug can't run up your bill | Judging waits until tomorrow once it's reached | The limit is hit on more than 2 days a week |
+| The AI is an open model on Groq's free plan, asked through the form of API that most providers share | Nothing to pay, and by default Groq doesn't keep what it's sent. Another provider is a change of settings | Small limits per minute and per day, so it can be slow | The free plan ends, or its limits are too small |
+| A daily limit on AI use | A bug can't use up everyone's share | Judging waits until tomorrow once it's reached | The limit is hit on more than 2 days a week |
 
 ## Rules that come with the data
 
@@ -159,13 +160,16 @@ Listings are written by strangers, and some may try to trick the AI. So:
 ## How it's measured
 
 `evals/listings.toml` has 36 made-up products: 13 real deals and 23 traps like the ones above. All of them are within the shopper's price.
-`uv run evals/score.py` judges them three ways, and counts the two kinds of mistake apart, because a wrong alert is annoying but a missed deal is invisible.
+`uv run evals/score.py` judges them without AI, and with `--ai` also with it, and counts the two kinds of mistake apart, because a wrong alert is annoying but a missed deal is invisible.
 
 | | Wrong alerts | Missed deals | Right |
 |---|---|---|---|
 | Comparing prices | 23 | 0 | 13 of 36 |
 | Simple rules | 8 | 0 | 28 of 36 |
-| The agent | not measured yet | | |
+| One agent, with gpt-oss-120b | 0 | 0 | 36 of 36 |
+| A team of agents | not measured yet | | |
+
+The AI was scored once, on 27 December 2026, so another run can come out slightly different.
 
 The eight traps that fool the rules have to be read, not matched: a price that needs a trade-in, a size that's sold out, a "new" phone with 91% battery health.
 Checking the exact version, and comparing with other shops, took the rules from 24 right to 28, and from 3 missed deals to none. The rest needs reading.

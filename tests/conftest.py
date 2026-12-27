@@ -8,9 +8,9 @@ from datetime import date, timedelta
 import httpx2
 import psycopg
 import pytest
-from pretend_claude import PretendClaude
+from pretend_ai import PretendAI
 
-from tipoff.agent import Claude
+from tipoff.agent import AI
 from tipoff.checks import Checker
 from tipoff.finder import Finder
 from tipoff.investigate import Investigator
@@ -311,11 +311,11 @@ def shops():
 
 @pytest.fixture
 def pretend():
-    claude = PretendClaude()
-    yield claude
-    assert claude.refused == [], "the real API would have refused a request"
+    ai = PretendAI()
+    yield ai
+    assert ai.refused == [], "the real API would have refused a request"
 
 
 @pytest.fixture
-def claude(pretend, store):
-    return Claude(pretend.client, store, model="claude-opus-5-6", limit_per_day=0.50)
+def ai(pretend, store):
+    return AI(pretend.client, store, model="openai/gpt-oss-120b", tokens_per_day=100_000)

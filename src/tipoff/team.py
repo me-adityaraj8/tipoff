@@ -15,19 +15,18 @@ import logging
 import operator
 from typing import Annotated, Literal, TypedDict
 
-import anthropic
-from anthropic.types.beta import BetaUsage
+import openai
 from langchain.agents import create_agent
 from langchain.agents.middleware import ModelCallLimitMiddleware, wrap_model_call
-from langchain_anthropic import ChatAnthropic
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.exceptions import OutputParserException
 from langchain_core.tools import StructuredTool, ToolException
+from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
-from tipoff.agent import BACKUP_MODEL_BETA, HAS_BACKUP_MODEL, MAX_TOKENS, AgentError, Claude, Tool, explain
+from tipoff.agent import AI, MAX_TOKENS, AgentError, Tool, explain, unfinished
 from tipoff.judge import SHOPPING, TRIP_INSTRUCTIONS, JudgeAgent, Verdict, Verdicts
 from tipoff.models import Problem, Watch
 
@@ -133,10 +132,10 @@ class JudgeTeam(JudgeAgent):
         team = self._graph(watch, listings, tools)
         try:
             return team.invoke({"question": question})["verdicts"]
-        except OutputParserException as problem:
-            raise AgentError("Claude's answer wasn't clear, so nothing was approved.") from problem
-        except anthropic.AnthropicError as problem:
-            log.warning("Claude request failed: %s", problem)
+        except (OutputParserException, ValidationError) as problem:
+            raise AgentError("The AI's answer wasn't clear, so nothing was approved.") from problem
+        except openai.OpenAIError as problem:
+            log.warning("AI request failed: %s", problem)
             raise AgentError(explain(problem)) from problem
 
     def _graph(self, watch: Watch, listings: int, tools: list[Tool]):
@@ -213,23 +212,21 @@ class JudgeTeam(JudgeAgent):
         graph.add_conditional_edges("critic", second_look, ["judge", END])
         return graph.compile()
 
-    def _model(self, purpose: str) -> ChatAnthropic:
-        backup = {}
-        if self.claude.model in HAS_BACKUP_MODEL:
-            backup = {"betas": [BACKUP_MODEL_BETA], "model_kwargs": {"fallbacks": "default"}}
-        return ChatAnthropic(
-            model=self.claude.model,
+    def _model(self, purpose: str) -> ChatOpenAI:
+        return ChatOpenAI(
+            model=self.ai.model,
             max_tokens=MAX_TOKENS,
-            client=self.claude.client,
-            output_config={"effort": "medium"},
-            callbacks=[Guard(self.claude, purpose)],
-            **backup,
+            api_key=self.ai.client.api_key,
+            base_url=str(self.ai.client.base_url),
+            root_client=self.ai.client,
+            client=self.ai.client.chat.completions,
+            use_responses_api=False,  # only OpenAI itself has that one
+            callbacks=[Guard(self.ai, purpose)],
         )
 
     def _ask_for[T: BaseModel](self, shape: type[T], purpose: str, instructions: str, asked: str) -> T:
         """One question, one answer in a fixed form."""
-        # Not "function_calling", LangChain's default: this model doesn't let anyone force a tool.
-        model = self._model(purpose).with_structured_output(shape, method="json_schema")
+        model = self._model(purpose).with_structured_output(shape, method="json_schema", strict=True)
         return model.invoke([("system", instructions), ("user", asked)])
 
 
@@ -238,25 +235,25 @@ class Guard(BaseCallbackHandler):
 
     raise_error = True  # otherwise LangChain only logs what's raised here, and carries on
 
-    def __init__(self, claude: Claude, purpose: str):
-        self.claude = claude
+    def __init__(self, ai: AI, purpose: str):
+        self.ai = ai
         self.purpose = purpose
 
     def on_chat_model_start(self, *args, **more) -> None:
-        self.claude.check_limit()
+        self.ai.check_limit()
 
     def on_llm_end(self, response, **more) -> None:
-        about = response.generations[0][0].message.response_metadata
-        self.claude.record(self.purpose, about["model"], BetaUsage.model_validate(about["usage"]))
-        if about["stop_reason"] == "refusal":
-            raise AgentError("Claude declined to help with that.")
-        if about["stop_reason"] not in ("end_turn", "tool_use"):  # cut off, so it may be incomplete
-            raise AgentError("Claude stopped before it was done. Please try again.")
+        message = response.generations[0][0].message
+        if used := message.usage_metadata:
+            self.ai.record(self.purpose, used["input_tokens"], used["output_tokens"])
+        reason = message.response_metadata["finish_reason"]
+        if reason not in ("stop", "tool_calls"):  # cut off, so it may be incomplete
+            raise AgentError(unfinished(reason))
 
 
 @wrap_model_call
 def _strict(request, handler):
-    """Claude then has to fill in a tool's inputs exactly as described."""
+    """The AI then has to fill in a tool's inputs exactly as described."""
     return handler(request.override(model_settings={**request.model_settings, "strict": True}))
 
 
@@ -264,11 +261,11 @@ def _for_langchain(tool: Tool) -> StructuredTool:
     def run(**inputs) -> str:
         try:
             return tool.run(tool.input(**inputs))
-        except Problem as problem:  # goes back to Claude, so it can correct itself
-            raise ToolException(str(problem)) from problem
+        except Problem as problem:  # goes back to the AI, so it can correct itself
+            raise ToolException(f"Error: {problem}") from problem
         except Exception as problem:
             log.exception("The tool %s failed", tool.name)
-            raise ToolException("That failed because of a problem inside Tipoff.") from problem
+            raise ToolException("Error: That failed because of a problem inside Tipoff.") from problem
 
     return StructuredTool.from_function(
         run, name=tool.name, description=tool.description, args_schema=tool.input, handle_tool_error=True

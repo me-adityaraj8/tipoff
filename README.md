@@ -59,7 +59,7 @@ flowchart TD
     compare -->|no| quiet[Stay quiet]
     compare -->|yes| verify{{Verify<br/>exact version, the shop's own page,<br/>age of its address, other shops' prices}}
     verify -->|a check fails| reason[Turn it down, with the reason]
-    verify -->|evidence| judge{{Judge<br/>Claude, or simple rules without a key}}
+    verify -->|evidence| judge{{Judge<br/>AI, or simple rules without a key}}
     judge -->|not a deal| reason
     judge -->|deal| alert[Alert, with its evidence<br/>page, Telegram, email]
 ```
@@ -87,11 +87,15 @@ The test set has 36 made-up listings, all within the shopper's price: 13 real de
 | | Wrong alerts | Missed deals | Judged right |
 |---|:-:|:-:|:-:|
 | Comparing prices only | 23 | 0 | 13 of 36 |
-| **Tipoff's checks and rules** | **8** | **0** | **28 of 36** |
-| With the AI judge, one agent | not measured yet | | |
+| Tipoff's checks and rules, without AI | 8 | 0 | 28 of 36 |
+| **With the AI judge, one agent** | **0** | **0** | **36 of 36** |
 | With the AI judge, a team | not measured yet | | |
 
-I wrote the listings myself, so they show how Tipoff handles traps I know about, not every trap there is. To repeat this for free, set up [the code](#work-on-the-code) and run `uv run evals/score.py`. With `--ai` it also scores both AI judges, and shows what each one costs. It stops at $3.
+The AI is the free gpt-oss-120b, scored once on 27 December 2026. Another run can come out slightly different.
+
+The chat understood 13 of 15 made-up messages in its first run. The two it missed were changes to an existing watch. I've since fixed what caused that. One of the two now works, and the other hasn't been tried again yet.
+
+I wrote the listings myself, together with the agent's instructions, so they show how Tipoff handles traps I know about, not every trap there is. To repeat this for free, set up [the code](#work-on-the-code) and run `uv run evals/score.py`. With `--ai` and a free key it also scores both AI judges and the chat, and shows how much of the free limit each one uses.
 
 ## Run it yourself
 
@@ -112,7 +116,7 @@ All of these are optional. Copy [.env.example](.env.example) to `.env`, fill in 
 
 | To turn on | Set | Cost |
 |---|---|---|
-| The AI judge and the chat | `ANTHROPIC_API_KEY`, from the [Claude Console](https://platform.claude.com) | Paid. Stops for the day after $0.50 |
+| The AI judge and the chat | `TIPOFF_AI_KEY`, from [Groq](https://console.groq.com/keys), which runs the open model gpt-oss-120b | [Free, with a daily limit](https://console.groq.com/docs/rate-limits) |
 | Flights, hotels and events | `TIPOFF_SERPAPI_KEY`, from [SerpApi](https://serpapi.com) | [Free for 250 searches a month](https://serpapi.com/pricing) |
 | Telegram alerts | `TIPOFF_TELEGRAM_TOKEN`, `TIPOFF_TELEGRAM_CHAT_ID` | Free |
 | Email alerts | The `TIPOFF_SMTP_` settings, `TIPOFF_EMAIL_TO` | Your email account's |
@@ -129,7 +133,7 @@ uv run tipoff                    # Tipoff, straight from the code
 uv run pytest                    # more than 1,100 tests
 ```
 
-The tests use a real Postgres, and stand-ins for Claude, Google, the shops, Telegram and email. So they're free and need no internet. [One of them](tests/test_end_to_end.py) restarts Tipoff, breaks the shops, and lets two workers compete.
+The tests use a real Postgres, and stand-ins for the AI, Google, the shops, Telegram and email. So they're free and need no internet. [One of them](tests/test_end_to_end.py) restarts Tipoff, breaks the shops, and lets two workers compete.
 
 <details>
 <summary><b>What's in each file</b></summary>
@@ -153,7 +157,8 @@ The page is plain HTML, CSS and JavaScript, with no build step.
 
 ## What it can't do yet
 
-- **Show how well the AI judges.** The agent is tested with a stand-in for Claude, but hasn't been scored with the real one.
+- **Chat with many people a day.** One message uses about 5,500 tokens, so the free 200,000 a day are enough for roughly 35, and the judge shares them.
+- **Show how well the AI judges real shops.** Its score comes from made-up listings, because Shopify limits using its data to test AI.
 - **Promise that live searches for trips work.** They're tested with answers in the form that SerpApi documents, but nobody has run them with a real key yet.
 - **Read every shop.** It searches Shopify's catalog and seven big shops: Apple, Vijay Sales, Poorvika, Reliance Digital, Decathlon, Nike and MD Computers. A link works if its page states the price in the standard way. Amazon.in, Flipkart, Croma and IKEA didn't on 24 December 2026.
 - **Serve a crowd.** It searches with Shopify's example profile, which is meant for trying things out, so ask Shopify first. The free plans it runs on are small, too.

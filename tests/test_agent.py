@@ -1,11 +1,13 @@
-"""The agent loop, its costs and its limits."""
+"""The agent loop, its limits."""
+
+import json
 
 import httpx2
 import pytest
-from pretend_claude import says, stops, uses
+from pretend_ai import says, stops, tools, uses
 from pydantic import BaseModel
 
-from tipoff.agent import AgentError, Answer, Claude, Step, Tool
+from tipoff.agent import AI, AgentError, Answer, Step, Tool
 from tipoff.models import Problem
 
 
@@ -25,25 +27,25 @@ def add(numbers: Add) -> str:
 TOOLS = [Tool("add", "Add two numbers", Add, add)]
 
 
-def ask(claude, text="What is 2 + 3?"):
-    return list(claude.run("test", "You add numbers.", [{"role": "user", "content": text}], TOOLS))
+def ask(ai, text="What is 2 + 3?"):
+    return list(ai.run("test", "You add numbers.", [{"role": "user", "content": text}], TOOLS))
 
 
-def test_it_runs_the_tools_claude_picks_until_there_is_an_answer(claude, pretend):
+def test_it_runs_the_tools_it_picks_until_there_is_an_answer(ai, pretend):
     pretend.will(uses("add", a=2, b=3), uses("add", a=5, b=5), says("It's 10."))
-    *steps, answer = ask(claude)
+    *steps, answer = ask(ai)
 
     assert steps == [Step("add", {"a": 2, "b": 3}), Step("add", {"a": 5, "b": 5})]
     assert isinstance(answer, Answer)
     assert answer.text == "It's 10."
-    assert [r["content"] for r in pretend.tool_results()] == ["5", "10"]
-    assert [m["role"] for m in answer.messages] == [
+    assert pretend.tool_results() == ["5", "10"]
+    assert [m["role"] for m in pretend.requests[-1]["messages"]] == [
+        "system",
         "user",
         "assistant",
-        "user",
+        "tool",
         "assistant",
-        "user",
-        "assistant",
+        "tool",
     ]
 
 
@@ -56,131 +58,178 @@ def test_it_runs_the_tools_claude_picks_until_there_is_an_answer(claude, pretend
     ],
     ids=["refused by the tool", "nonsense input", "a tool that doesn't exist"],
 )
-def test_claude_is_told_what_went_wrong_and_can_carry_on(claude, pretend, call, explanation):
+def test_the_ai_is_told_what_went_wrong_and_can_carry_on(ai, pretend, call, explanation):
     pretend.will(call, says("Sorry about that."))
-    answer = ask(claude)[-1]
+    answer = ask(ai)[-1]
 
     [result] = pretend.tool_results()
-    assert result["is_error"] is True
-    assert explanation in result["content"]
+    assert result.startswith("Error: ")
+    assert explanation in result
     assert answer.text == "Sorry about that."
 
 
-def test_a_bug_in_a_tool_does_not_leak_its_details(claude, pretend):
+def test_a_bug_in_a_tool_does_not_leak_its_details(ai, pretend):
     pretend.will(uses("add", a=0, b=1), says("That didn't work."))
-    ask(claude)
+    ask(ai)
 
     [result] = pretend.tool_results()
-    assert result["is_error"] is True
-    assert "secret" not in result["content"]
+    assert result.startswith("Error: ")
+    assert "secret" not in result
 
 
-def test_it_gives_up_when_claude_keeps_going_in_circles(claude, pretend):
+def test_it_gives_up_when_the_ai_keeps_going_in_circles(ai, pretend):
     pretend.will(*[uses("add", a=1, b=1) for _ in range(50)])
 
     with pytest.raises(AgentError, match="too many steps"):
-        ask(claude)
+        ask(ai)
     assert len(pretend.requests) < 15
 
 
-@pytest.mark.parametrize("reason", ["max_tokens", "refusal", "schema_enforcement_failed", "server_timeout"])
-def test_an_unfinished_answer_is_never_used(claude, pretend, reason):
+@pytest.mark.parametrize("reason", ["length", "content_filter", "something_new"])
+def test_an_unfinished_answer_is_never_used(ai, pretend, reason):
     pretend.will(stops(reason))
 
     with pytest.raises(AgentError):
-        ask(claude)
+        ask(ai)
 
 
-def test_a_tool_call_that_was_cut_off_is_not_run(claude, pretend):
-    pretend.will({"content": uses("add", a=2, b=3), "stop_reason": "max_tokens"})
+def test_a_tool_call_that_was_cut_off_is_not_run(ai, pretend):
+    pretend.will(uses("add", a=2, b=3) | {"finish_reason": "length"})
     steps = []
 
     with pytest.raises(AgentError):
-        steps.extend(claude.run("test", "You add numbers.", [{"role": "user", "content": "2 + 3?"}], TOOLS))
+        steps.extend(ai.run("test", "You add numbers.", [{"role": "user", "content": "2 + 3?"}], TOOLS))
 
     assert steps == []
 
 
-# --- money ----------------------------------------------------------------------
+# --- answers in a fixed form ----------------------------------------------------
 
 
-def test_every_call_is_paid_for_from_the_daily_limit(claude, pretend, store):
-    # Opus 5.6: $4 per million sent, $5 written to cache, $0.20 re-read from cache, $20 per million answered.
-    pretend.usage = {
-        "input_tokens": 1000,
-        "cache_creation_input_tokens": 2000,
-        "cache_read_input_tokens": 10_000,
-        "output_tokens": 500,
-    }
-    pretend.will(says("5"))
-    ask(claude)
-
-    assert store.ai_spent_today() == pytest.approx(0.004 + 0.010 + 0.002 + 0.010)
+class Sum(BaseModel):
+    total: int
 
 
-def test_nothing_is_sent_once_the_daily_limit_is_reached(claude, pretend, store):
-    store.record_ai_run("test", "claude-opus-5-6", 0, 0, 0.51)
+def ask_for_sum(ai, tools=TOOLS):
+    question = [{"role": "user", "content": "What is 2 + 3?"}]
+    return list(ai.run("test", "You add numbers.", question, tools, answer_as=Sum))[-1].text
+
+
+def test_an_answer_that_already_has_the_right_form_needs_no_second_request(ai, pretend):
+    pretend.will(uses("add", a=2, b=3), says('{"total": 5}'))
+
+    assert ask_for_sum(ai) == '{"total": 5}'
+    assert len(pretend.requests) == 2
+
+
+def test_it_hands_in_its_answer_with_a_tool_of_its_own(ai, pretend):
+    pretend.will(uses("add", a=2, b=3), uses("answer", total=5))
+    question = [{"role": "user", "content": "What is 2 + 3?"}]
+    *steps, answer = ai.run("test", "You add numbers.", question, TOOLS, answer_as=Sum)
+
+    assert json.loads(answer.text) == {"total": 5}
+    assert [step.tool for step in steps] == ["add"]  # handing it in isn't a step worth showing
+    assert "answer" in tools(pretend.requests[0])
+
+
+def test_an_answer_handed_in_wrongly_can_be_corrected(ai, pretend):
+    pretend.will(uses("answer", total="five"), uses("answer", total=5))
+
+    assert json.loads(ask_for_sum(ai)) == {"total": 5}
+    assert pretend.tool_results()[0].startswith("Error: ")
+
+
+def test_an_answer_in_the_wrong_form_is_asked_for_once_more(ai, pretend):
+    pretend.will(says("It's 5."), says('{"total": 5}'))
+
+    assert ask_for_sum(ai) == '{"total": 5}'
+    first, second = pretend.requests
+    assert "response_format" not in first  # it can't be used together with tools
+    assert second["response_format"]["json_schema"]["schema"]["properties"].keys() == {"total"}
+    assert "tools" not in second
+
+
+def garbled() -> httpx2.Response:
+    """What Groq sends when the model wrote a tool call that makes no sense."""
+    error = {"message": "attempted to call tool 'json'", "code": "tool_use_failed"}
+    return httpx2.Response(400, json={"error": error})
+
+
+def test_a_garbled_tool_call_is_tried_once_more(ai, pretend):
+    pretend.will(garbled(), says("5"))
+
+    assert ask(ai)[-1].text == "5"
+    first, second = pretend.requests
+    assert (
+        "attempted to call tool 'json'" in second["messages"][-1]["content"]
+    )  # or it can't know what to fix
+    assert second["messages"][:-1] == first["messages"]
+
+
+def test_it_does_not_try_a_garbled_tool_call_forever(ai, pretend):
+    pretend.will(garbled(), garbled(), says("5"))
+
+    with pytest.raises(AgentError):
+        ask(ai)
+    assert len(pretend.requests) == 2
+
+
+def test_without_tools_the_form_is_fixed_from_the_start(ai, pretend):
+    pretend.will(says('{"total": 5}'))
+    ask_for_sum(ai, tools=[])
+
+    assert "response_format" in pretend.requests[0]
+
+
+# --- the free limit -------------------------------------------------------------
+
+
+def test_every_request_counts_towards_the_daily_limit(ai, pretend, store):
+    pretend.usage = {"prompt_tokens": 1000, "completion_tokens": 500}
+    pretend.will(uses("add", a=2, b=3), says("5"))
+    ask(ai)
+
+    assert store.ai_tokens_today() == 3000
+
+
+def test_nothing_is_sent_once_the_daily_limit_is_reached(ai, pretend, store):
+    store.record_ai_run("test", "openai/gpt-oss-120b", 90_000, 10_000)
 
     with pytest.raises(AgentError, match="limit"):
-        ask(claude)
+        ask(ai)
     assert pretend.requests == []
 
 
-def test_yesterdays_spending_does_not_count(claude, pretend, store, sql):
-    store.record_ai_run("test", "claude-opus-5-6", 0, 0, 0.51)
+def test_what_was_used_yesterday_does_not_count(ai, pretend, store, sql):
+    store.record_ai_run("test", "openai/gpt-oss-120b", 100_000, 0)
     sql("UPDATE ai_runs SET created_at = now() - interval '25 hours'")
     pretend.will(says("5"))
 
-    assert ask(claude)[-1].text == "5"
+    assert ask(ai)[-1].text == "5"
 
 
-def test_a_model_we_have_no_price_for_is_never_counted_as_free(claude, pretend, store):
-    pretend.served_by = "claude-something-newer"
-    pretend.will(says("5"))
-    ask(claude)
-
-    assert store.ai_spent_today() >= (1000 * 4 + 100 * 20) / 1_000_000
-
-
-# --- when Claude can't be reached -----------------------------------------------
-
-
-def error(status, kind, message):
-    return httpx2.Response(status, json={"type": "error", "error": {"type": kind, "message": message}})
+# --- when the AI can't be reached -----------------------------------------------
 
 
 @pytest.mark.parametrize(
-    ("response", "explanation"),
+    ("status", "message", "explanation"),
     [
-        (error(401, "authentication_error", "invalid x-api-key"), "key"),
-        (error(400, "invalid_request_error", "Your credit balance is too low"), "credit"),
-        (error(429, "rate_limit_error", "slow down"), "busy"),
-        (error(529, "overloaded_error", "overloaded"), "busy"),
-        (error(500, "api_error", "oops"), "isn't working"),
+        (401, "Invalid API Key", "key"),
+        (429, "Rate limit reached", "free limit"),
+        (413, "Request too large", "too long"),
+        (500, "oops", "isn't working"),
     ],
 )
-def test_problems_with_claude_are_explained(claude, pretend, response, explanation):
-    pretend.will(response)
+def test_problems_with_the_ai_are_explained(ai, pretend, status, message, explanation):
+    pretend.will(httpx2.Response(status, json={"error": {"message": message}}))
 
     with pytest.raises(AgentError, match=explanation):
-        ask(claude)
+        ask(ai)
 
 
-def test_the_backup_model_option_is_only_sent_to_models_that_have_it(pretend, store):
-    for model in ("claude-opus-5-6", "claude-haiku-5-5"):
-        pretend.will(says("5"))
-        ask(Claude(pretend.client, store, model=model, limit_per_day=1))
-    opus, haiku = pretend.requests
+def test_without_a_key_it_says_so_instead_of_crashing(store):
+    ai = AI(None, store, model="openai/gpt-oss-120b", tokens_per_day=1)
 
-    assert opus["fallbacks"] == "default"
-    assert "fallbacks" not in haiku
-
-
-def test_without_a_key_it_says_so_instead_of_crashing(pretend, store):
-    client = pretend.client
-    client.api_key = None
-    claude = Claude(client, store, model="claude-opus-5-6", limit_per_day=1)
-
-    assert claude.has_key is False
-    with pytest.raises(AgentError, match="no Claude key"):
-        ask(claude)
+    assert ai.has_key is False
+    with pytest.raises(AgentError, match="no AI key"):
+        ask(ai)

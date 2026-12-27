@@ -21,9 +21,9 @@ def clock(monkeypatch):
 
 
 @pytest.fixture
-def web(claude, store, shops, clock) -> TestClient:
+def web(ai, store, shops, clock) -> TestClient:
     settings = Settings(_env_file=None, address=ADDRESS, password=SecretStr(PASSWORD))
-    return TestClient(open_page(claude, store, shops, settings).app, base_url=ADDRESS)
+    return TestClient(open_page(ai, store, shops, settings).app, base_url=ADDRESS)
 
 
 def sign_in(web, password: str = PASSWORD):
@@ -53,12 +53,12 @@ def test_visitors_see_what_tipoff_is_and_where_to_sign_in(web):
     assert "login.js" in web.get("/login").text
 
 
-def test_the_login_page_steps_aside_once_you_are_in(web, claude, store, shops):
+def test_the_login_page_steps_aside_once_you_are_in(web, ai, store, shops):
     sign_in(web)
     answer = web.get("/login", follow_redirects=False)
     assert (answer.status_code, answer.headers["location"]) == (303, "/")
 
-    without_password = open_page(claude, store, shops, Settings(_env_file=None))
+    without_password = open_page(ai, store, shops, Settings(_env_file=None))
     assert without_password.get("/login", follow_redirects=False).headers["location"] == "/"
 
 
@@ -106,11 +106,11 @@ def test_you_stay_signed_in_for_thirty_days(web, clock):
     assert web.get("/api/state", headers=good).status_code == 401
 
 
-def test_signing_out_and_a_new_password_both_end_it(web, claude, store, shops):
+def test_signing_out_and_a_new_password_both_end_it(web, ai, store, shops):
     sign_in(web)
     cookie = {"cookie": f"tipoff={web.cookies['tipoff']}"}
     changed = Settings(_env_file=None, address=ADDRESS, password=SecretStr("another long password"))
-    other = TestClient(open_page(claude, store, shops, changed).app, base_url=ADDRESS)
+    other = TestClient(open_page(ai, store, shops, changed).app, base_url=ADDRESS)
     assert other.get("/api/state", headers=cookie).status_code == 401
 
     assert web.delete("/api/login", headers={"origin": ADDRESS}).status_code == 200
@@ -143,8 +143,8 @@ def test_the_practice_shop_can_be_read_by_the_checks(web):
     assert "Brass desk lamp" in web.get("/practice/lamp").text
 
 
-def test_without_a_password_there_is_no_login(claude, store, shops):
-    web = open_page(claude, store, shops, Settings(_env_file=None))
+def test_without_a_password_there_is_no_login(ai, store, shops):
+    web = open_page(ai, store, shops, Settings(_env_file=None))
     assert web.get("/api/state").json()["login"] is False
     assert "page.js" in web.get("/").text
 

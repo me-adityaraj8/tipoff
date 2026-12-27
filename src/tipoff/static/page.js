@@ -124,7 +124,7 @@ function showSide(view, rest) {
   if ($("worker").textContent !== words) {
     $("worker").replaceChildren(el("i", { class: `dot ${!workers.length ? (account ? "" : "bad") : busy ? "work" : "good"}` }), el("span", { class: "words" }, words));
   }
-  setText($("ai-use"), `AI today: $${ai.spent.toFixed(2)} of $${ai.limit.toFixed(2)}`);
+  setText($("ai-use"), `AI today: ${Math.round(100 * ai.used / (ai.limit || 1))}% of the free limit`);
   $("ai-use").hidden = !ai.on || Boolean(account); // the limit is shared, so it's not theirs to manage
   $("ai-off").hidden = ai.on || Boolean(account);
   $("me").hidden = !account;

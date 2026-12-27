@@ -16,15 +16,15 @@ from conftest import (
     flight_watch,
     listing,
 )
-from pretend_claude import says, stops, uses
+from pretend_ai import says, stops, uses
 
 from tipoff.evidence import Case, from_listing
 from tipoff.judge import JudgeAgent, JudgeError
 
 
 @pytest.fixture
-def judge(claude, shops):
-    agent = JudgeAgent(claude, shops.catalog, shops.fetcher)
+def judge(ai, shops):
+    agent = JudgeAgent(ai, shops.catalog, shops.fetcher)
 
     def decide(watch, listings, history):
         evidence = from_listing if watch.kind == "shopping" else lambda watch, item: []
@@ -57,14 +57,14 @@ def test_it_approves_and_turns_down_with_reasons(judge, watch, pretend):
         ("a", True, "A new phone from a normal shop."),
         ("b", False, "That's a monthly payment."),
     ]
-    assert {d.judged_by for d in decisions} == {"claude-opus-5-6"}
+    assert {d.judged_by for d in decisions} == {"openai/gpt-oss-120b"}
 
 
 def test_it_sees_what_the_shop_wrote_and_what_the_person_wants(judge, watch, pretend):
     pretend.will(verdicts((1, False, "A display model.")))
     judge(watch, [listing(description="Was on our shelf. 6 months warranty")], [])
 
-    question = pretend.requests[0]["messages"][0]["content"]
+    question = pretend.requests[0]["messages"][1]["content"]
     for detail in ("Was on our shelf", "Any colour", "₹1,00,000", "₹95,000", "Example Shop"):
         assert detail in question
     assert "seller, be careful: The warranty is only 6 months." in question  # what the code found out
@@ -92,7 +92,7 @@ def test_a_title_that_only_looks_wrong_is_asked_about(judge, watch, pretend):
     pretend.will(verdicts((1, True, "The shop left out the word iPhone, but it's the Pro.")))
     [decision] = judge(watch, [odd], [])
 
-    assert (decision.good, decision.judged_by) == (True, "claude-opus-5-6")
+    assert (decision.good, decision.judged_by) == (True, "openai/gpt-oss-120b")
     assert any(one.verdict == "no" for one in decision.evidence)  # so it still gets a second look
 
 
@@ -137,8 +137,8 @@ def test_it_can_open_a_listing_to_look_closer(judge, watch, pretend, shops):
     judge(watch, [listing()], [])
 
     [result] = pretend.tool_results()
-    assert "₹95,000" in result["content"]
-    assert "Desk lamp" in result["content"]
+    assert "₹95,000" in result
+    assert "Desk lamp" in result
 
 
 def test_it_can_only_open_the_listings_it_was_given(judge, watch, pretend):
@@ -146,7 +146,7 @@ def test_it_can_only_open_the_listings_it_was_given(judge, watch, pretend):
     judge(watch, [listing()], [])
 
     [result] = pretend.tool_results()
-    assert result["is_error"] is True
+    assert result.startswith("Error: ")
 
 
 def test_it_can_compare_prices_with_other_shops(judge, watch, pretend, shops):
@@ -160,23 +160,23 @@ def test_it_can_compare_prices_with_other_shops(judge, watch, pretend, shops):
     judge(watch, [listing()], [])
 
     [result] = pretend.tool_results()
-    assert "₹1,19,900" in result["content"]
-    assert "$999" not in result["content"]
+    assert "₹1,19,900" in result
+    assert "$999" not in result
 
 
 @pytest.mark.parametrize(
     "turn",
     [
-        stops("refusal"),
-        stops("max_tokens"),
+        stops("content_filter"),
+        stops("length"),
         says("I think it's fine"),
         says('{"verdicts": "yes"}'),
         httpx2.Response(500),
     ],
-    ids=["declined", "cut off", "not in the right form", "wrong shape", "Claude is down"],
+    ids=["declined", "cut off", "not in the right form", "wrong shape", "the AI is down"],
 )
 def test_without_a_clear_answer_nothing_is_approved(judge, watch, pretend, turn):
-    pretend.will(turn)
+    pretend.will(turn, turn)  # an unclear one is asked for again
 
     with pytest.raises(JudgeError):
         judge(watch, [listing()], [])
@@ -195,7 +195,7 @@ def test_a_flight_is_judged_as_a_flight(judge, store, pretend, shops):
     [decision] = judge(watch, shops.google.search(watch), [])
 
     [request] = pretend.requests
-    question = request["messages"][0]["content"]
+    question = request["messages"][1]["content"]
     for detail in (
         "Delhi",
         "Goa",
@@ -207,7 +207,7 @@ def test_a_flight_is_judged_as_a_flight(judge, store, pretend, shops):
         "Checked baggage",
     ):
         assert detail in question
-    assert "flight" in request["system"]
+    assert "flight" in request["messages"][0]["content"]
     assert not request.get("tools")  # Google doesn't let programs open its pages
     assert decision.good is True
 
@@ -220,7 +220,7 @@ def test_an_event_page_can_be_opened(judge, store, pretend, shops):
     judge(watch, shops.google.search(watch), [])
 
     [result] = pretend.tool_results()
-    assert "Gates open at six" in result["content"]
+    assert "Gates open at six" in result
 
 
 def test_an_event_without_a_price_can_be_judged(judge, store, pretend, shops):

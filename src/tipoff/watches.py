@@ -55,8 +55,8 @@ class ChangeWatch(BaseModel):
     watch: int = Field(description="The watch's number")
     status: Literal["active", "paused", "stopped"] | None = Field(description="Stopped can be undone")
     target_price: float | None
-    details: list[Detail] = Field(description="The complete new list, or empty to leave it as it is")
-    avoid: list[str] = Field(description="The complete new list, or empty to leave it as it is")
+    details: list[Detail] | None = Field(description="The complete new list, or null to leave it as it is")
+    avoid: list[str] | None = Field(description="The complete new list, or null to leave it as it is")
     condition: WantedCondition | None
     sellers: Sellers | None
     wants: str | None

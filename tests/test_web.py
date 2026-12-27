@@ -7,10 +7,10 @@ import json
 import pytest
 from conftest import BACK, LEAVE, TICKETS, described, event_page, flight_watch, linked, listing
 from fastapi.testclient import TestClient
-from pretend_claude import says, stops, uses
+from pretend_ai import says, stops, uses
 from psycopg_pool import PoolTimeout
 
-from tipoff.agent import Claude
+from tipoff.agent import AI
 from tipoff.chat import Chat
 from tipoff.deals import DealsNow
 from tipoff.models import Decision, Evidence
@@ -33,13 +33,13 @@ def settings():
 
 
 @pytest.fixture
-def web(claude, store, shops, settings):
-    return open_page(claude, store, shops, settings)
+def web(ai, store, shops, settings):
+    return open_page(ai, store, shops, settings)
 
 
-def open_page(claude, store, shops, settings, google=None, accounts=None) -> TestClient:
+def open_page(ai, store, shops, settings, google=None, accounts=None) -> TestClient:
     google = google or shops.google
-    chat = Chat(claude, store, shops.catalog, shops.fetcher, google, settings)
+    chat = Chat(ai, store, shops.catalog, shops.fetcher, google, settings)
     deals_now, preview = DealsNow(store, shops.catalog), Preview(shops.finder(store))
     app = create_app(store, chat, deals_now, preview, shops.fetcher, google, settings, accounts)
     return TestClient(app, base_url=HOME)
@@ -324,7 +324,7 @@ def test_the_chat_shows_its_steps_and_then_the_answer(web, pretend):
 
 
 def test_a_chat_problem_is_shown_as_a_message(web, pretend):
-    pretend.will(stops("refusal"))
+    pretend.will(stops("content_filter"))
 
     [line] = chat_lines(web, "Something odd")
     assert "declined" in line["error"]
@@ -358,13 +358,11 @@ def test_messages_that_make_no_sense_are_refused(web, pretend, text):
     assert pretend.requests == []
 
 
-def test_without_a_key_the_page_knows_and_the_chat_explains(pretend, store, shops, settings):
-    client = pretend.client
-    client.api_key = None
-    web = open_page(Claude(client, store, "claude-opus-5-6", 0.5), store, shops, settings)
+def test_without_a_key_the_page_knows_and_the_chat_explains(store, shops, settings):
+    web = open_page(AI(None, store, "openai/gpt-oss-120b", 100), store, shops, settings)
 
     assert state(web)["ai"]["on"] is False
-    assert "no Claude key" in chat_lines(web, "hello")[0]["error"]
+    assert "no AI key" in chat_lines(web, "hello")[0]["error"]
 
 
 def test_if_the_database_stops_the_page_says_how_to_start_it(web, store, monkeypatch, caplog):
@@ -379,11 +377,11 @@ def test_if_the_database_stops_the_page_says_how_to_start_it(web, store, monkeyp
     assert not caplog.records  # the page asks every few seconds, and the background work already said it
 
 
-def test_ai_spending_is_shown(web, store):
-    store.record_ai_run("chat", "claude-opus-5-6", 10, 10, 0.12)
+def test_the_page_shows_how_much_of_the_free_ai_is_used(web, store):
+    store.record_ai_run("chat", "openai/gpt-oss-120b", 1000, 200)
 
     ai = state(web)["ai"]
-    assert (ai["on"], ai["spent"], ai["limit"]) == (True, pytest.approx(0.12), 0.50)
+    assert (ai["on"], ai["used"], ai["limit"]) == (True, 1200, 100_000)
 
 
 # --- keeping other websites out -------------------------------------------------
@@ -466,9 +464,9 @@ def test_a_trip_can_be_started_from_the_form(web):
     assert state(web)["trips"] is True
 
 
-def test_the_page_knows_when_the_search_key_is_missing(claude, store, shops, settings):
+def test_the_page_knows_when_the_search_key_is_missing(ai, store, shops, settings):
     google = Google(None, "IN", "INR", shops.fetcher)
-    web = open_page(claude, store, shops, settings, google)
+    web = open_page(ai, store, shops, settings, google)
 
     assert state(web)["trips"] is False
     response = web.post("/api/trips", json=trip_form())

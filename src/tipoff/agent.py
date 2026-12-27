@@ -1,14 +1,17 @@
 """The agent loop.
 
-Ask Claude, run the tools it picks, hand back the results, and repeat until it has an answer.
+Ask the AI, run the tools it picks, hand back the results, and repeat until it has an answer.
 The chat and the judge both use this loop. They differ only in their instructions and tools.
 
-The functions here import the `anthropic` library themselves. Loading it is most of the work of starting
+It speaks the form of API that Groq and most other providers share, so another one is a change of settings.
+
+The functions here import the `openai` library themselves. Loading it is most of the work of starting
 Tipoff, so that only happens when the AI is on.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -20,22 +23,15 @@ from tipoff.models import Problem
 from tipoff.store import Store
 
 if TYPE_CHECKING:
-    import anthropic
+    import openai
+    from openai.types.chat import ChatCompletion, ChatCompletionMessageToolCall
 
 log = logging.getLogger("tipoff")
 
 MAX_STEPS = 8
-MAX_TOKENS = 8000  # per answer, including its thinking
-
-# US dollars per million tokens: sent, written by Claude, re-read from its cache.
-PRICES = {
-    "claude-opus-5-6": (4.00, 20.00, 0.20),
-    "claude-sonnet-5-6": (2.00, 10.00, 0.10),
-    "claude-haiku-5-5": (0.10, 0.50, 0.01),
-    "claude-opus-4-8": (5.00, 25.00, 0.50),  # can step in when Opus 5.6 declines a request
-}
-HAS_BACKUP_MODEL = {"claude-opus-5-6", "claude-sonnet-5-6"}
-BACKUP_MODEL_BETA = "server-side-fallback-2026-07-01"
+HAND_IN = "answer"  # the tool that ends a run whose answer has a fixed form
+GARBLED = "tool_use_failed"  # what Groq calls a tool call that it refused
+MAX_TOKENS = 3000  # per answer, including its thinking. Free limits count it before the answer is written
 
 
 class AgentError(Problem):
@@ -53,10 +49,8 @@ class Tool:
 
     @property
     def definition(self) -> dict:
-        import anthropic
-
-        schema = anthropic.transform_schema(self.input)
-        return {"name": self.name, "description": self.description, "strict": True, "input_schema": schema}
+        about = {"name": self.name, "description": self.description, "strict": True}
+        return {"type": "function", "function": about | {"parameters": schema_of(self.input)}}
 
 
 @dataclass(frozen=True)
@@ -69,22 +63,21 @@ class Step:
 
 @dataclass(frozen=True)
 class Answer:
-    """The agent is done. `messages` is the whole conversation, ready to be continued."""
+    """The agent is done."""
 
     text: str
-    messages: list[dict]
 
 
-class Claude:
-    def __init__(self, client: anthropic.Anthropic | None, store: Store, model: str, limit_per_day: float):
+class AI:
+    def __init__(self, client: openai.OpenAI | None, store: Store, model: str, tokens_per_day: int):
         self.client = client
         self._store = store
         self.model = model
-        self.limit_per_day = limit_per_day
+        self.tokens_per_day = tokens_per_day
 
     @property
     def has_key(self) -> bool:
-        return can_sign_in(self.client)
+        return self.client is not None
 
     def run(
         self,
@@ -94,115 +87,174 @@ class Claude:
         tools: list[Tool],
         answer_as: type[BaseModel] | None = None,
     ) -> Iterator[Step | Answer]:
-        """Yield each Step as it happens, and an Answer at the end.
-
-        Earlier messages are only ever added to, never edited. Claude's thinking is tied to the exact
-        conversation it came from, so changing the past would make the API refuse the next request.
-        """
+        """Yield each Step as it happens, and an Answer at the end."""
         if not self.has_key:
-            raise AgentError("There's no Claude key yet, so the AI is off.")
-        messages = list(messages)
+            raise AgentError("There's no AI key yet, so the AI is off.")
+        if (
+            answer_as and tools
+        ):  # a request can't have both tools and a fixed form, so answering is a tool too
+            instructions += f"\n\nWhen you're done, call {HAND_IN} with your final answer."
+            tools = [*tools, Tool(HAND_IN, "Give your final answer", answer_as, lambda answer: "Done")]
+        messages = [{"role": "system", "content": instructions}, *messages]
         tool_named = {tool.name: tool for tool in tools}
         for _ in range(MAX_STEPS):
-            response = self._ask(purpose, instructions, messages, tools, answer_as)
-            messages.append({"role": "assistant", "content": response.to_dict(mode="json")["content"]})
+            choice = self._ask(purpose, messages, tools, None if tools else answer_as).choices[0]
+            calls = choice.message.tool_calls or []
+            if choice.finish_reason not in ("stop", "tool_calls"):  # any tool call in it may be incomplete
+                raise AgentError(unfinished(choice.finish_reason))
+            messages.append(_to_send_back(choice.message.content, calls))
 
-            if response.stop_reason == "end_turn":
-                texts = [block.text for block in response.content if block.type == "text"]
-                if not texts:
-                    raise AgentError("Claude sent an empty answer. Please try again.")
-                yield Answer(texts[-1] if answer_as else "\n\n".join(texts), messages)
+            if not calls:
+                text = (choice.message.content or "").strip()
+                if not text:
+                    raise AgentError("The AI sent an empty answer. Please try again.")
+                if answer_as and tools and not _fits(answer_as, text):
+                    messages.append({"role": "user", "content": "Give that answer again, as JSON only."})
+                    tools = []  # without tools, the form is enforced
+                    continue
+                yield Answer(text)
                 return
-            if response.stop_reason == "refusal":
-                raise AgentError("Claude declined to help with that.")
-            if response.stop_reason != "tool_use":  # cut off, so any tool call in it may be incomplete
-                raise AgentError("Claude stopped before it was done. Please try again.")
 
-            results = []
-            for block in response.content:
-                if block.type == "tool_use":
-                    yield Step(block.name, block.input)
-                    results.append(_use(tool_named.get(block.name), block))
-            messages.append({"role": "user", "content": results})
+            for call in calls:
+                if answer_as and call.function.name == HAND_IN and _fits(answer_as, call.function.arguments):
+                    yield Answer(call.function.arguments)
+                    return
+                if call.function.name != HAND_IN:
+                    yield Step(call.function.name, _inputs(call))
+                result = _use(tool_named.get(call.function.name), call)
+                messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
         raise AgentError("That took too many steps, so I stopped.")
 
-    def _ask(self, purpose, instructions, messages, tools, answer_as) -> anthropic.types.beta.BetaMessage:
+    def _ask(self, purpose, messages, tools, answer_as) -> ChatCompletion:
         self.check_limit()
-        import anthropic
+        import openai
 
         request: dict[str, Any] = {
             "model": self.model,
-            "max_tokens": MAX_TOKENS,
-            "system": instructions,
+            "max_completion_tokens": MAX_TOKENS,
             "messages": messages,
-            "output_config": {"effort": "medium"},
-            "cache_control": {"type": "ephemeral"},  # re-reading the same conversation costs far less
         }
         if tools:
             request["tools"] = [tool.definition for tool in tools]
         if answer_as:
-            schema = anthropic.transform_schema(answer_as)
-            request["output_config"]["format"] = {"type": "json_schema", "schema": schema}
-        if self.model in HAS_BACKUP_MODEL:
-            request |= {"betas": [BACKUP_MODEL_BETA], "fallbacks": "default"}
+            form = {"name": answer_as.__name__, "strict": True, "schema": schema_of(answer_as)}
+            request["response_format"] = {"type": "json_schema", "json_schema": form}
 
         try:
-            response = self.client.beta.messages.create(**request)
-        except anthropic.AnthropicError as problem:
-            log.warning("Claude request failed: %s", problem)
+            try:
+                response = self.client.chat.completions.create(**request)
+            except openai.BadRequestError as problem:
+                if problem.code != GARBLED:
+                    raise
+                wrong = (
+                    f"That tool call was refused, so nothing happened. Correct it: {problem.message[:1000]}"
+                )
+                request["messages"] = [*messages, {"role": "user", "content": wrong}]
+                response = self.client.chat.completions.create(**request)
+        except openai.OpenAIError as problem:
+            log.warning("AI request failed: %s", problem)
             raise AgentError(explain(problem)) from problem
 
-        self.record(purpose, response.model, response.usage)
+        if response.usage:
+            self.record(purpose, response.usage.prompt_tokens, response.usage.completion_tokens)
         return response
 
     def check_limit(self) -> None:
-        """Stops a request before it's sent, once today's money is spent."""
-        if self._store.ai_spent_today() >= self.limit_per_day:
-            raise AgentError(f"Tipoff has reached its daily AI limit of ${self.limit_per_day:.2f}.")
+        """Stops a request before it's sent, once today's share is used up."""
+        if self._store.ai_tokens_today() >= self.tokens_per_day:
+            raise AgentError("Tipoff has reached its daily AI limit. Please try again tomorrow.")
 
-    def record(self, purpose: str, model: str, usage: anthropic.types.beta.BetaUsage) -> None:
-        cost = cost_in_dollars(model, usage)
-        self._store.record_ai_run(purpose, model, usage.input_tokens, usage.output_tokens, cost)
-
-
-def can_sign_in(client: anthropic.Anthropic | None) -> bool:
-    return bool(client and (client.api_key or client.auth_token or client.credentials))
+    def record(self, purpose: str, sent: int, written: int) -> None:
+        self._store.record_ai_run(purpose, self.model, sent, written)
 
 
-def cost_in_dollars(model: str, usage: anthropic.types.beta.BetaUsage) -> float:
-    # A model that's missing from the list is priced like the dearest one, so the limit still protects you.
-    sent, written, reread = PRICES.get(model, max(PRICES.values()))
-    return (
-        usage.input_tokens * sent
-        + (usage.cache_creation_input_tokens or 0) * sent * 1.25
-        + (usage.cache_read_input_tokens or 0) * reread
-        + usage.output_tokens * written
-    ) / 1_000_000
+def schema_of(shape: type[BaseModel]) -> dict:
+    """What a tool's inputs or an answer must look like, in the strict form that providers enforce."""
+    import openai
+
+    schema = openai.pydantic_function_tool(shape)["function"]["parameters"]
+    return _plain(schema, schema.get("$defs", {}))
 
 
-def _use(tool: Tool | None, call: anthropic.types.beta.BetaToolUseBlock) -> dict:
-    """Run one tool. Problems go back to Claude as an answer, so it can correct itself."""
-    result = {"type": "tool_result", "tool_use_id": call.id}
+def _plain(schema: Any, parts: dict) -> Any:
+    """Everything spelled out in place, because a model isn't shown what a "$ref" points to and guesses.
+    Without "format", which not every provider knows. Pydantic still checks dates itself."""
+    if isinstance(schema, list):
+        return [_plain(one, parts) for one in schema]
+    if not isinstance(schema, dict):
+        return schema
+    if "$ref" in schema:
+        schema = parts[schema["$ref"].split("/")[-1]] | {k: v for k, v in schema.items() if k != "$ref"}
+    return {
+        key: _plain(value, parts)
+        for key, value in schema.items()
+        if key != "$defs" and not (key == "format" and isinstance(value, str))
+    }
+
+
+def _to_send_back(text: str | None, calls: list[ChatCompletionMessageToolCall]) -> dict:
+    """What the AI said, as part of the next request. Its reasoning stays out: some providers refuse it."""
+    message: dict[str, Any] = {"role": "assistant", "content": text or ""}
+    if calls:
+        message["tool_calls"] = [
+            {
+                "id": call.id,
+                "type": "function",
+                "function": {"name": call.function.name, "arguments": call.function.arguments},
+            }
+            for call in calls
+        ]
+    return message
+
+
+def _fits(shape: type[BaseModel], text: str) -> bool:
+    try:
+        shape.model_validate_json(text)
+    except ValidationError:
+        return False
+    return True
+
+
+def _inputs(call: ChatCompletionMessageToolCall) -> dict:
+    try:
+        inputs = json.loads(call.function.arguments)
+    except ValueError:
+        return {}
+    return inputs if isinstance(inputs, dict) else {}
+
+
+def _use(tool: Tool | None, call: ChatCompletionMessageToolCall) -> str:
+    """Run one tool. Problems go back to the AI as an answer, so it can correct itself."""
     try:
         if tool is None:
-            raise Problem(f"There's no tool called {call.name}")
-        return result | {"content": tool.run(tool.input.model_validate(call.input))}
+            raise Problem(f"There's no tool called {call.function.name}")
+        return tool.run(tool.input.model_validate_json(call.function.arguments))
     except (Problem, ValidationError) as problem:
-        return result | {"content": str(problem), "is_error": True}
+        return f"Error: {problem}"
     except Exception:
-        log.exception("The tool %s failed", call.name)
-        return result | {"content": "That failed because of a problem inside Tipoff.", "is_error": True}
+        log.exception("The tool %s failed", call.function.name)
+        return "Error: That failed because of a problem inside Tipoff."
 
 
-def explain(problem: anthropic.AnthropicError) -> str:
-    import anthropic
+def unfinished(reason: str) -> str:
+    if reason == "content_filter":
+        return "The AI declined to help with that."
+    return "The AI stopped before it was done. Please try again."
 
-    if isinstance(problem, anthropic.PaymentRequiredError) or "credit balance" in str(problem).lower():
-        return "Your Claude account is out of credit."
-    if isinstance(problem, anthropic.AuthenticationError | anthropic.PermissionDeniedError):
-        return "Claude didn't accept your key. Check ANTHROPIC_API_KEY in the .env file."
-    if isinstance(problem, anthropic.RateLimitError | anthropic.OverloadedError):
-        return "Claude is busy right now. Please try again in a minute."
-    if isinstance(problem, anthropic.APIConnectionError):
-        return "I couldn't reach Claude. Check the internet connection."
-    return "Claude isn't working right now. The log has the details."
+
+def explain(problem: openai.OpenAIError) -> str:
+    import openai
+
+    if isinstance(problem, openai.ContentFilterFinishReasonError):
+        return unfinished("content_filter")
+    if isinstance(problem, openai.LengthFinishReasonError):
+        return unfinished("length")
+    if isinstance(problem, openai.AuthenticationError | openai.PermissionDeniedError):
+        return "The AI didn't accept your key. Check TIPOFF_AI_KEY."
+    if isinstance(problem, openai.RateLimitError):
+        return "The AI's free limit is used up for now. Please try again later."
+    if isinstance(problem, openai.APIStatusError) and problem.status_code == 413:
+        return "That's too long for the AI's free limit. Try a shorter message, or clear the chat."
+    if isinstance(problem, openai.APIConnectionError):
+        return "I couldn't reach the AI. Check the internet connection."
+    return "The AI isn't working right now. The log has the details."

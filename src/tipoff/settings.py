@@ -15,10 +15,11 @@ class Settings(BaseSettings):
         env_prefix="TIPOFF_", env_file=".env", env_ignore_empty=True, extra="ignore"
     )
 
-    anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
-    model: str = "claude-opus-5-6"
+    ai_key: SecretStr | None = None
+    ai_address: str = "https://api.groq.com/openai/v1"  # or any provider with the same form of API
+    model: str = "openai/gpt-oss-120b"
     judge: Literal["single", "team"] = "single"  # one agent, or several that check each other. See team.py
-    ai_limit_per_day: float = Field(default=0.50, ge=0)
+    ai_tokens_per_day: int = Field(default=200_000, ge=0)
 
     telegram_token: SecretStr | None = None
     telegram_chat_id: str | None = None

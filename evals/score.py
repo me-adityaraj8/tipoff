@@ -1,8 +1,8 @@
 """Scores Tipoff: can it tell real deals from traps, and does it understand what people type?
 
 uv run evals/score.py         comparing prices, and the simple rules. Free, and done in a second
-uv run evals/score.py --ai    the AI too, as one agent and as a team. Costs money, and needs a key and
-                              the database. Add --judge single or --judge team to score only one
+uv run evals/score.py --ai    the AI too: one agent, the team, and the chat. Needs a free key and the
+                              database. Add --part single, team or chat to score only that
 
 All the listings and messages are made up. Shopify doesn't allow its data to be used for testing an AI.
 """
@@ -25,10 +25,10 @@ import psycopg
 from psycopg.sql import SQL, Identifier
 from pydantic import BaseModel, ConfigDict
 
-from tipoff.agent import AgentError, Claude, can_sign_in
+from tipoff.agent import AI, AgentError
 from tipoff.chat import Chat
 from tipoff.checks import Judge
-from tipoff.cli import ai_judge, claude_client
+from tipoff.cli import ai_client, ai_judge
 from tipoff.evidence import Case
 from tipoff.investigate import Investigator
 from tipoff.judge import JudgeError
@@ -41,6 +41,7 @@ from tipoff.steps import Steps
 from tipoff.store import NO_DATABASE, Store
 
 HERE = Path(__file__).parent
+PARTS = ["single", "team", "chat"]
 
 
 class Strict(BaseModel):
@@ -165,7 +166,7 @@ class Result:
     problems: set[str] = field(default_factory=set)
 
 
-def score_judge(shoppers: list[Shopper], judge_for: Callable[[Shopper], Judge]) -> Result:
+def score_judge(shoppers: list[Shopper], judge_for: Callable[[Shopper], Judge], at_once: int = 4) -> Result:
     result = Result()
 
     def ask(shopper: Shopper, judge: Judge) -> dict[str, bool]:
@@ -176,7 +177,7 @@ def score_judge(shoppers: list[Shopper], judge_for: Callable[[Shopper], Judge]) 
             return {}
         return {decision.listing.id: decision.good for decision in decisions}
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=at_once) as pool:
         answers = pool.map(ask, shoppers, [judge_for(shopper) for shopper in shoppers])
     for shopper, answer in zip(shoppers, answers, strict=True):
         for number, offer in enumerate(shopper.listing, start=1):
@@ -195,12 +196,12 @@ def price_only(watch: Watch, cases: list[Case], history: list[dict]) -> list[Dec
     return [Decision(case.listing, True, "It's cheap enough.", "price") for case in cases]
 
 
-def agent_judge(claude: Claude, kind: str = "single") -> Callable[[Shopper], Judge]:
+def agent_judge(ai: AI, kind: str = "single") -> Callable[[Shopper], Judge]:
     """One agent, or the team of them. Both get the same listings, facts and tools."""
 
     def judge_for(shopper: Shopper) -> Judge:
         shops = shopper.shops()
-        return ai_judge(Settings(_env_file=None, judge=kind), claude, shops, shops)
+        return ai_judge(Settings(_env_file=None, judge=kind), ai, shops, shops)
 
     return judge_for
 
@@ -266,12 +267,12 @@ class ScratchStore(Store):
             conn.execute("DELETE FROM chat_messages")
 
 
-def score_chat(requests: list[Request], claude: Claude, store: ScratchStore) -> list[str | None]:
+def score_chat(requests: list[Request], ai: AI, store: ScratchStore) -> list[str | None]:
     """What went wrong with each message, or None if the right watches were there afterwards."""
-    return [_mistake(request, claude, store) for request in requests]
+    return [_mistake(request, ai, store) for request in requests]
 
 
-def _mistake(request: Request, claude: Claude, store: ScratchStore) -> str | None:
+def _mistake(request: Request, ai: AI, store: ScratchStore) -> str | None:
     store.start_over()
     for title, limit in request.have:
         store.add_watch(NewWatch(title=title, query=title, target_price=limit * 100))
@@ -283,7 +284,7 @@ def _mistake(request: Request, claude: Claude, store: ScratchStore) -> str | Non
     shops = MadeUpShops(found, pages)
     no_google = Google(None, "IN", "INR", shops)  # these messages are all about shopping
     try:
-        *_, last = Chat(claude, store, shops, shops, no_google, Settings(_env_file=None)).send(request.says)
+        *_, last = Chat(ai, store, shops, shops, no_google, Settings(_env_file=None)).send(request.says)
     except AgentError as problem:
         return f"No answer. {problem}"
 
@@ -316,13 +317,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, usage=argparse.SUPPRESS
     )
-    parser.add_argument("--ai", action="store_true", help="score the AI agent too, which costs money")
+    parser.add_argument("--ai", action="store_true", help="score the AI too, which needs a key")
     parser.add_argument(
-        "--judge", choices=["single", "team", "both"], default="both", help="who judges (both)"
+        "--part",
+        choices=[*PARTS, "all"],
+        default="all",
+        help="score one part of the AI, so that each can have a day's free limit to itself (all)",
     )
     parser.add_argument("--model", help="score this model instead of the one in .env")
     parser.add_argument(
-        "--limit", type=float, default=3, metavar="DOLLARS", help="stop once the AI has cost this (3)"
+        "--limit", type=int, default=200_000, metavar="TOKENS", help="stop once the AI has used this (200000)"
     )
     wanted = parser.parse_args()
 
@@ -336,37 +340,41 @@ def main() -> None:
     }
     if not wanted.ai:
         _show(results)
-        print("\nThe AI agent is not measured yet. To do that, add --ai. It costs money.")
+        print("\nThe AI is not measured yet. To do that, add --ai. It needs a free key.")
         return
 
     settings = read_settings()
-    client = claude_client(settings)
-    if not can_sign_in(client):
-        raise Problem("There's no Claude key yet, so there's no AI to score. The README says how to add one.")
+    client = ai_client(settings)
+    if not client:
+        raise Problem("There's no AI key yet, so there's no AI to score. The README says how to add one.")
+    parts = PARTS if wanted.part == "all" else [wanted.part]
     store = ScratchStore(settings)
     try:
-        claude = Claude(client, store, wanted.model or settings.model, limit_per_day=wanted.limit)
-        print(f"Asking {claude.model}, which takes a few minutes and stops at about ${wanted.limit:.2f}.")
-        costs = []
-        for kind in ["single", "team"] if wanted.judge == "both" else [wanted.judge]:
-            before, started = store.ai_spent_today(), time.monotonic()
-            name = claude.model if kind == "single" else f"{claude.model}, team"
-            results[name] = score_judge(shoppers, agent_judge(claude, kind))
-            spent, took = store.ai_spent_today() - before, time.monotonic() - started
-            costs.append(f"{name}: ${spent:.2f} and {took:.0f} seconds for all {len(offers)} listings")
+        patient = client.with_options(max_retries=10)  # free limits per minute mean a lot of waiting
+        ai = AI(patient, store, wanted.model or settings.model, tokens_per_day=wanted.limit)
+        print(f"Asking {ai.model}. Free limits are per minute, so this can take a while.", flush=True)
+        used = []
+        for kind in [part for part in parts if part != "chat"]:
+            before, started = store.ai_tokens_today(), time.monotonic()
+            name = ai.model if kind == "single" else f"{ai.model}, team"
+            results[name] = score_judge(shoppers, agent_judge(ai, kind), at_once=1)
+            tokens, took = store.ai_tokens_today() - before, time.monotonic() - started
+            used.append(f"{name}: {tokens:,} tokens and {took:.0f} seconds for all {len(offers)} listings")
         _show(results)
-        print("\n" + "\n".join(costs))
+        print("\n" + "\n".join(used))
+        finished = not any(result.unanswered for result in results.values())
 
-        requests = read_requests()
-        mistakes = score_chat(requests, claude, store)
-        print(f"\n{len(requests)} made-up messages, {mistakes.count(None)} understood.")
-        for request, mistake in zip(requests, mistakes, strict=True):
-            if mistake:
-                print(f"  “{request.says}”\n    {mistake}")
-        spent = store.ai_spent_today()
-        print(f"\nThe AI cost ${spent:.2f}.")
-        if spent >= wanted.limit:
-            print("That reached the limit before the end, so its numbers are too low. Raise it with --limit.")
+        if "chat" in parts:
+            requests = read_requests()
+            mistakes = score_chat(requests, ai, store)
+            print(f"\n{len(requests)} made-up messages, {mistakes.count(None)} understood.")
+            for request, mistake in zip(requests, mistakes, strict=True):
+                if mistake:
+                    print(f"  “{request.says}”\n    {mistake}")
+            finished &= not any(mistake and mistake.startswith("No answer.") for mistake in mistakes)
+        print(f"\nThe AI used {store.ai_tokens_today():,} tokens.")
+        if not finished:
+            print("Some got no answer, so these numbers are too low. Try --part, or again tomorrow.")
     finally:
         store.close()
 

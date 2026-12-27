@@ -287,10 +287,10 @@ def create_app(
             "watches": mine.overview(),
             "alerts": mine.recent_alerts(),
             "ai": {
-                "on": chat.claude.has_key,
-                "model": chat.claude.model,
-                "spent": store.ai_spent_today(),
-                "limit": chat.claude.limit_per_day,
+                "on": chat.ai.has_key,
+                "model": chat.ai.model,
+                "used": store.ai_tokens_today(),
+                "limit": chat.ai.tokens_per_day,
             },
             "trips": google.has_key,  # whether flights, hotels and events can be searched
             "channels": settings.channels,

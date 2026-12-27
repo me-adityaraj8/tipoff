@@ -1,4 +1,4 @@
-"""The scorer has to be right itself, or its numbers mean nothing. Nothing here asks the real Claude."""
+"""The scorer has to be right itself, or its numbers mean nothing. Nothing here asks the real AI."""
 
 import json
 import os
@@ -12,10 +12,10 @@ import psycopg
 import pytest
 import score
 from conftest import SERVER, TEST_DB, described
-from pretend_claude import PretendClaude, says, uses
+from pretend_ai import PretendAI, instructions, question, says, uses
 from score import Offer, Request, Shopper
 
-from tipoff.agent import Claude
+from tipoff.agent import AI
 from tipoff.checks import sort_out
 from tipoff.judge import JudgeError
 from tipoff.models import Decision
@@ -70,7 +70,7 @@ def test_no_answer_is_never_counted_as_right():
         return [Decision(cases[0].listing, False, "", "test")]
 
     def breaks(watch, cases, history):
-        raise JudgeError("Claude is busy.")
+        raise JudgeError("The AI is busy.")
 
     shoppers = [shopper(offer("Fake", False), offer("Copy", False)), shopper(offer("Toy", False))]
     judges = iter([forgets_the_second, breaks])
@@ -78,14 +78,14 @@ def test_no_answer_is_never_counted_as_right():
 
     assert [o.title for o in result.right] == ["Fake"]
     assert [o.title for o in result.unanswered] == ["Copy", "Toy"]
-    assert result.problems == {"Claude is busy."}
+    assert result.problems == {"The AI is busy."}
 
 
 def verdict(number, good) -> dict:
     return {"listing": number, "reason": "Because.", "good": good, "check_first": ""}
 
 
-class Answers(PretendClaude):
+class Answers(PretendAI):
     """Gives each listing in a question the answer that `answer` picks, and each message a question back."""
 
     def __init__(self, answer):
@@ -96,10 +96,10 @@ class Answers(PretendClaude):
     def _answer(self, request):
         body = json.loads(request.content)
         reply = "Which one?"
-        if "You plan" in body["system"]:
+        if "You plan" in instructions(body):
             reply = json.dumps({"assignments": []})
-        elif "format" in body["output_config"]:
-            listings = json.loads(body["messages"][0]["content"].split("as written by the shops:\n")[1])
+        elif "Listings to judge" in question(body):
+            listings = json.loads(question(body).split("as written by the shops:\n")[1])
             verdicts = [verdict(one["listing"], self._answer_for(one["title"])) for one in listings]
             reply = json.dumps({"verdicts": verdicts})
         with self._one_at_a_time:
@@ -109,16 +109,16 @@ class Answers(PretendClaude):
 
 def test_the_agent_is_never_shown_the_answers(scratch):
     pretend = Answers(lambda title: False)
-    claude = Claude(pretend.client, scratch, model="claude-opus-5-6", limit_per_day=0.50)
-    score.score_judge(SHOPPERS, score.agent_judge(claude))
+    ai = AI(pretend.client, scratch, model="openai/gpt-oss-120b", tokens_per_day=100_000)
+    score.score_judge(SHOPPERS, score.agent_judge(ai))
 
     offers = [offer for one in SHOPPERS for offer in one.listing]
-    shown = json.dumps([request["messages"] for request in pretend.requests], ensure_ascii=False)
+    shown = json.dumps([request["messages"][1:] for request in pretend.requests], ensure_ascii=False)
     assert sum(offer.title in shown for offer in offers) > len(offers) / 2
     assert not any(o.note in shown or (o.page and o.page in shown) for o in offers)
 
 
-def test_the_agent_can_open_a_listing_and_compare_prices(pretend, claude):
+def test_the_agent_can_open_a_listing_and_compare_prices(pretend, ai):
     kettle = shopper(offer("Kettle", False, page="The lid is missing."))
     pretend.will(
         uses("open_listing", listing=1),
@@ -126,15 +126,15 @@ def test_the_agent_can_open_a_listing_and_compare_prices(pretend, claude):
         says(json.dumps({"verdicts": [verdict(1, False)]})),
     )
 
-    result = score.score_judge([kettle], score.agent_judge(claude))
+    result = score.score_judge([kettle], score.agent_judge(ai))
 
     assert len(result.right) == 1
     opened, compared = pretend.tool_results()
-    assert "The lid is missing." in opened["content"] and "₹900" in opened["content"]
-    assert "₹1,500" in compared["content"]
+    assert "The lid is missing." in opened and "₹900" in opened
+    assert "₹1,500" in compared
 
 
-def test_the_team_can_be_scored_on_the_same_listings(pretend, claude):
+def test_the_team_can_be_scored_on_the_same_listings(pretend, ai):
     kettle = shopper(offer("Kettle", False, page="The lid is missing."))
     pretend.will_as(
         "You plan",
@@ -143,10 +143,10 @@ def test_the_team_can_be_scored_on_the_same_listings(pretend, claude):
     pretend.will_as("You look into", uses("open_listing", listing=1), says("The lid is missing."))
     pretend.will_as("You decide whether", says(json.dumps({"verdicts": [verdict(1, False)]})))
 
-    result = score.score_judge([kettle], score.agent_judge(claude, "team"))
+    result = score.score_judge([kettle], score.agent_judge(ai, "team"))
 
     assert len(result.right) == 1
-    assert "The lid is missing." in pretend.requests[-1]["messages"][0]["content"]
+    assert "The lid is missing." in pretend.requests[-1]["messages"][1]["content"]
 
 
 def test_the_rules_can_compare_prices_too():
@@ -196,8 +196,8 @@ def scratch():
 
 
 @pytest.fixture
-def claude(pretend, scratch):
-    return Claude(pretend.client, scratch, model="claude-opus-5-6", limit_per_day=0.50)
+def ai(pretend, scratch):
+    return AI(pretend.client, scratch, model="openai/gpt-oss-120b", tokens_per_day=100_000)
 
 
 @pytest.mark.parametrize(
@@ -220,15 +220,15 @@ def claude(pretend, scratch):
         (request([{"words": ["pan"]}], have=[("Pan", 500)]), [says("You already have it.")], True),
     ],
 )
-def test_a_message_is_right_only_if_the_watches_are(asked, turns, right, pretend, claude, scratch):
+def test_a_message_is_right_only_if_the_watches_are(asked, turns, right, pretend, ai, scratch):
     pretend.will(*turns)
 
-    [mistake] = score.score_chat([asked], claude, scratch)
+    [mistake] = score.score_chat([asked], ai, scratch)
 
     assert (mistake is None) == right, mistake
 
 
-def test_a_linked_page_can_be_watched_for_any_drop(pretend, claude, scratch):
+def test_a_linked_page_can_be_watched_for_any_drop(pretend, ai, scratch):
     lamp = next(r for r in REQUESTS if r.says.startswith("https://shop.example/lamp"))
     pretend.will(
         uses("read_link", link="https://shop.example/lamp"),
@@ -236,46 +236,47 @@ def test_a_linked_page_can_be_watched_for_any_drop(pretend, claude, scratch):
         says("I'm watching it."),
     )
 
-    assert score.score_chat([lamp], claude, scratch) == [None]
-    assert "₹2,499" in pretend.tool_results()[0]["content"]
+    assert score.score_chat([lamp], ai, scratch) == [None]
+    assert "₹2,499" in pretend.tool_results()[0]
 
 
-def test_each_message_starts_afresh(pretend, claude, scratch):
+def test_each_message_starts_afresh(pretend, ai, scratch):
     first = request([KETTLE], have=[("Pan", 500)], earlier=[("Hi", "Hello!")])
     pretend.will(says("Hm."), start("Kettle", 1000), says("Done."))
 
-    score.score_chat([first, request([KETTLE])], claude, scratch)
+    score.score_chat([first, request([KETTLE])], ai, scratch)
 
-    openings = [r["messages"][0]["content"] for r in pretend.requests[:2]]
+    openings = [r["messages"][1]["content"] for r in pretend.requests[:2]]
     assert "Pan" in openings[0] and "Hello!" in openings[0]
     assert "Pan" not in openings[1] and "Hello!" not in openings[1]
-    assert scratch.ai_spent_today() > 0  # what it cost is kept until the end
+    assert scratch.ai_tokens_today() > 0  # what it used is kept until the end
 
 
-def test_a_message_without_an_answer_is_a_mistake(claude, scratch):
-    claude.limit_per_day = 0
+def test_a_message_without_an_answer_is_a_mistake(ai, scratch):
+    ai.tokens_per_day = 0
 
-    [mistake] = score.score_chat([request([KETTLE])], claude, scratch)
+    [mistake] = score.score_chat([request([KETTLE])], ai, scratch)
 
     assert "limit" in mistake
 
 
-def test_scoring_never_touches_your_own_watches(claude, scratch, store):
+def test_scoring_never_touches_your_own_watches(ai, scratch, store):
     store.add_watch(described())
 
-    score.score_chat([request(have=[("Pan", 500)])], claude, scratch)
+    ai.client = None  # what the chat answers makes no difference here
+    score.score_chat([request(have=[("Pan", 500)])], ai, scratch)
     assert [watch.title for watch in store.list_watches()] == ["iPhone 17 Pro 256GB"]
 
     with pytest.raises(AttributeError):  # the real store has no way to be emptied
-        score.score_chat([request()], claude, store)
+        score.score_chat([request()], ai, store)
 
 
 # --- the command ------------------------------------------------------------------
 
 
 def run(folder, *words) -> subprocess.CompletedProcess:
-    # An empty folder as home, and no keys, so that it can't find your .env file or your Claude account.
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("ANTHROPIC", "TIPOFF"))}
+    # An empty folder as home, and no keys, so that it can't find your .env file.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("TIPOFF")}
     nowhere = {"HOME": str(folder), "TIPOFF_DATABASE_URL": "postgresql://x:y@127.0.0.1:9/x"}
     return subprocess.run(
         [sys.executable, Path(score.__file__), *words],
@@ -301,19 +302,19 @@ def test_scoring_the_ai_without_a_key_is_explained(tmp_path):
 
 def test_scoring_the_ai_from_start_to_finish(monkeypatch, capsys):
     pretend = Answers(lambda title: False)
-    pretend.usage = {"input_tokens": 1000, "output_tokens": 200}  # $0.004 on Sonnet 5.6
+    pretend.usage = {"prompt_tokens": 1000, "completion_tokens": 200}
     database = f"{SERVER}/postgres"  # so that its scratch database isn't the one the other tests use
-    monkeypatch.setattr(score, "claude_client", lambda settings: pretend.client)
+    monkeypatch.setattr(score, "ai_client", lambda settings: pretend.client)
     monkeypatch.setattr(score, "read_settings", lambda: Settings(_env_file=None, database_url=database))
 
     def shown(*words) -> str:
-        monkeypatch.setattr(sys, "argv", ["score.py", "--ai", "--model", "claude-sonnet-5-6", *words])
+        monkeypatch.setattr(sys, "argv", ["score.py", "--ai", "--model", "openai/gpt-oss-120b", *words])
         score.main()
         return capsys.readouterr().out
 
     output = shown()
     answers = [o.good for one in SHOPPERS for o in one.listing]
-    rows = [line for line in output.splitlines() if re.match(r"claude-sonnet-5-6(, team)?  ", line)]
+    rows = [line for line in output.splitlines() if re.match(r"openai/gpt-oss-120b(, team)?  ", line)]
     assert len(rows) == 2
     for row in rows:
         assert row.split()[-5:] == [
@@ -326,15 +327,16 @@ def test_scoring_the_ai_from_start_to_finish(monkeypatch, capsys):
     assert f"{len(REQUESTS)} made-up messages, {sum(not r.then for r in REQUESTS)} understood" in output
     by_team = 2 * len(pretend.asked_as("You plan"))  # and a judge. There's nothing to challenge
     assert by_team > 10
-    assert f"The AI cost ${0.004 * (24 + by_team):.2f}." in output
+    assert f"The AI used {1200 * (24 + by_team):,} tokens." in output
     assert len(pretend.requests) == 24 + by_team
-    assert f"claude-sonnet-5-6, team: ${0.004 * by_team:.2f} and" in output
+    assert f"openai/gpt-oss-120b, team: {1200 * by_team:,} tokens and" in output
     assert "too low" not in output
-    assert {r["model"] for r in pretend.requests} == {"claude-sonnet-5-6"}
+    assert {r["model"] for r in pretend.requests} == {"openai/gpt-oss-120b"}
     assert pretend.refused == []
 
-    assert "claude-sonnet-5-6, team" not in shown("--judge", "single")
-    assert "too low" in shown("--limit", "0.02")  # an unfinished score must not look like a bad one
+    assert "openai/gpt-oss-120b, team" not in (alone := shown("--part", "single"))
+    assert "made-up messages" not in alone
+    assert "too low" in shown("--limit", "5000")  # an unfinished score must not look like a bad one
 
     with psycopg.connect(database, autocommit=True) as conn:
         conn.execute("DROP DATABASE postgres_score")

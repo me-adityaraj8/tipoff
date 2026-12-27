@@ -53,9 +53,9 @@ def accounts(store, mailbox):
 
 
 @pytest.fixture
-def visit(claude, store, shops, settings, accounts):
+def visit(ai, store, shops, settings, accounts):
     """A new browser each time, all on the same site."""
-    app = open_page(claude, store, shops, settings, accounts=accounts).app
+    app = open_page(ai, store, shops, settings, accounts=accounts).app
     return lambda: TestClient(app, base_url=ADDRESS, headers={"origin": ADDRESS})
 
 
@@ -136,12 +136,12 @@ def test_two_people_can_watch_the_same_thing(two):
     assert seen_by(asha)["watches"][0]["target_price"] == 100_000_00
 
 
-def test_the_chat_agent_only_reaches_your_own_watches(store, shops, claude, settings, two):
+def test_the_chat_agent_only_reaches_your_own_watches(store, shops, ai, settings, two):
     from tipoff.chat import Chat
 
     _, _, watch = two
     ben = people(store)[1]["id"]
-    chat = Chat(claude, store, shops.catalog, shops.fetcher, shops.google, settings).of(store.of(ben))
+    chat = Chat(ai, store, shops.catalog, shops.fetcher, shops.google, settings).of(store.of(ben))
     assert "iPhone" not in chat._opening([], "hello")
     with pytest.raises(NoSuchWatch):
         chat._explanation(watch)
@@ -436,7 +436,7 @@ def test_someone_elses_alert_never_reaches_the_owners_telegram(store, join, sql)
 # --- the pages ---------------------------------------------------------------------------
 
 
-def test_the_landing_page_invites_people_only_when_they_can_join(visit, claude, store, shops):
+def test_the_landing_page_invites_people_only_when_they_can_join(visit, ai, store, shops):
     browser = visit()
     assert "data-accounts" in browser.get("/").text.split(">")[1]
     for path in ("/login", "/join", "/forgot", "/password", "/privacy"):
@@ -444,7 +444,7 @@ def test_the_landing_page_invites_people_only_when_they_can_join(visit, claude, 
         assert "belongs to one person" not in browser.get(path).text
 
     private = Settings(_env_file=None, address=ADDRESS, password=PASSWORD)
-    other = TestClient(open_page(claude, store, shops, private).app, base_url=ADDRESS)
+    other = TestClient(open_page(ai, store, shops, private).app, base_url=ADDRESS)
     assert "data-accounts" not in other.get("/").text.split(">")[1]
     assert other.get("/join").status_code == 401
     assert other.post("/api/join", json={"email": "a@example.com"}).status_code == 401
