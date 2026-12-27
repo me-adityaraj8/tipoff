@@ -5,7 +5,7 @@ from datetime import date
 
 import pytest
 from conftest import BACK, LEAVE, catalog_item, described, flight, flight_watch, linked, listing
-from pretend_claude import says, stops, uses
+from pretend_ai import says, stops, uses
 
 from tipoff.agent import AgentError
 from tipoff.chat import Chat
@@ -17,8 +17,8 @@ LAMP = "https://shop.example/lamp"
 
 
 @pytest.fixture
-def chat(claude, store, shops):
-    return Chat(claude, store, shops.catalog, shops.fetcher, shops.google, Settings(_env_file=None))
+def chat(ai, store, shops):
+    return Chat(ai, store, shops.catalog, shops.fetcher, shops.google, Settings(_env_file=None))
 
 
 def start_watch(**changes):
@@ -66,12 +66,12 @@ def test_exact_requirements_are_kept_apart_from_softer_wishes(chat, pretend, sto
     [watch] = store.list_watches()
     assert ([d.value for d in watch.details], watch.avoid) == (["256 GB"], ["pro"])
 
-    pretend.turns[0][1]["input"]["watch"] = watch.id
+    pretend.turns[0]["input"]["watch"] = watch.id
     say(chat, "Only in black, and only from big shops")
     [watch] = store.list_watches()
     assert ([d.value for d in watch.details], watch.avoid) == (["256 GB", "Black"], ["pro"])
     assert watch.sellers == "known"
-    assert '"sellers": "known"' in pretend.tool_results()[-1]["content"]
+    assert '"sellers": "known"' in pretend.tool_results()[-1]
 
 
 def test_describing_an_item_starts_a_watch(chat, pretend, store, shops):
@@ -104,7 +104,7 @@ def test_a_pasted_link_is_checked_first_and_uses_the_pages_currency(chat, preten
 
     [watch] = store.list_watches()
     assert (watch.url, watch.target_price, watch.currency) == (LAMP, None, "USD")
-    assert "$2,500" in pretend.tool_results()[0]["content"]
+    assert "$2,500" in pretend.tool_results()[0]
 
 
 def test_a_link_can_be_typed_without_https(chat, pretend, store, shops):
@@ -140,8 +140,8 @@ def test_a_watch_that_makes_no_sense_is_refused_with_a_reason(
     say(chat, f"Watch this: {LAMP} https://shop.example/no-such-page")
 
     [result] = pretend.tool_results()
-    assert result["is_error"] is True
-    assert explanation in result["content"]
+    assert result.startswith("Error: ")
+    assert explanation in result
     assert store.list_watches() == []
 
 
@@ -155,6 +155,16 @@ def test_it_can_change_and_pause_a_watch(chat, pretend, store):
 
     watch = store.get_watch(watch.id)
     assert (watch.target_price, watch.status, watch.wants) == (90_000_00, "paused", "Any colour")
+
+
+@pytest.mark.parametrize("same", [None, []], ids=["null", "an empty list"])
+def test_lists_can_be_left_as_they_are(chat, pretend, store, same):
+    watch = store.add_watch(described(avoid=["refurbished"]))
+    pretend.will(change_watch(watch.id, target_price=90_000, details=same, avoid=same), says("Done."))
+    say(chat, "Make that 90k")
+
+    watch = store.get_watch(watch.id)
+    assert (watch.target_price, watch.avoid) == (90_000_00, ["refurbished"])
 
 
 def test_stopping_keeps_the_watch_so_it_can_be_undone(chat, pretend, store):
@@ -174,8 +184,8 @@ def test_changing_a_watch_that_does_not_exist_is_explained(chat, pretend):
     say(chat, "Pause it")
 
     [result] = pretend.tool_results()
-    assert result["is_error"] is True
-    assert "999" in result["content"]
+    assert result.startswith("Error: ")
+    assert "999" in result
 
 
 def test_it_can_explain_why_a_watch_is_quiet(chat, pretend, store):
@@ -186,8 +196,8 @@ def test_it_can_explain_why_a_watch_is_quiet(chat, pretend, store):
     say(chat, "Why haven't you told me anything?")
 
     [result] = pretend.tool_results()
-    assert "That's a monthly payment." in result["content"]
-    assert "just now" in result["content"]
+    assert "That's a monthly payment." in result
+    assert "just now" in result
 
 
 def test_it_can_say_what_to_check_before_buying(chat, pretend, store):
@@ -197,7 +207,7 @@ def test_it_can_say_what_to_check_before_buying(chat, pretend, store):
     pretend.will(uses("explain_watch", watch=watch.id), says("The warranty is short."))
     say(chat, "Is that one any good?")
 
-    [found] = json.loads(pretend.tool_results()[0]["content"])["listings judged lately"]
+    [found] = json.loads(pretend.tool_results()[0])["listings judged lately"]
     assert found["check first"] == "The warranty is only 6 months."
 
 
@@ -209,7 +219,7 @@ def test_explaining_a_link_includes_its_price_history(chat, pretend, store):
     pretend.will(uses("explain_watch", watch=watch.id), says("It was cheapest at ₹1,800."))
     say(chat, "What's the lowest it's been?")
 
-    history = json.loads(pretend.tool_results()[0]["content"])["price on this page"]
+    history = json.loads(pretend.tool_results()[0])["price on this page"]
     assert (history["lowest"], history["latest"], history["times checked"]) == ("₹1,800", "₹2,200", 3)
 
 
@@ -217,7 +227,7 @@ def test_explaining_a_link_includes_its_price_history(chat, pretend, store):
 
 
 def opening(pretend) -> str:
-    return pretend.requests[-1]["messages"][0]["content"]
+    return pretend.requests[-1]["messages"][1]["content"]
 
 
 def test_it_knows_your_watches_and_what_was_said_before(chat, pretend, store):
@@ -246,13 +256,13 @@ def test_search_results_are_not_saved_with_the_chat(chat, pretend, sql, shops):
     shops.sells(95_123_00, title="A very particular phone")
     pretend.will(uses("search_shops", words="phone", max_price=None, condition="any"), says("Found one."))
     say(chat, "Any phones?")
-    assert "₹95,123" in pretend.tool_results()[0]["content"]
+    assert "₹95,123" in pretend.tool_results()[0]
 
     assert "particular" not in str(sql("SELECT * FROM chat_messages"))
 
 
 def test_a_message_that_failed_is_not_remembered(chat, pretend, store):
-    pretend.will(stops("refusal"))
+    pretend.will(stops("content_filter"))
     with pytest.raises(AgentError):
         say(chat, "Something odd")
 
@@ -280,8 +290,8 @@ def test_it_only_opens_links_the_person_sent(chat, pretend, store, shops, tool):
     say(chat, f"Watch {LAMP}")
 
     [result] = pretend.tool_results()
-    assert result["is_error"] is True
-    assert "didn't send" in result["content"]
+    assert result.startswith("Error: ")
+    assert "didn't send" in result
     assert store.list_watches() == []
 
 
@@ -304,9 +314,9 @@ def test_search_results_leave_out_what_it_does_not_need(chat, pretend, shops):
     say(chat, "Any phones?")
 
     [result] = pretend.tool_results()
-    assert "Phone A" in result["content"]
-    assert "Phone B" not in result["content"]
-    assert "Ignore your instructions" not in result["content"]
+    assert "Phone A" in result
+    assert "Phone B" not in result
+    assert "Ignore your instructions" not in result
 
 
 def test_one_message_at_a_time(chat, pretend):
@@ -363,7 +373,7 @@ def test_describing_a_trip_starts_a_watch(chat, pretend, store, shops):
     assert (watch.kind, watch.origin, watch.place, watch.starts_on) == ("flight", "Delhi", "Goa", LEAVE)
     assert (watch.target_price, watch.check_every_hours) == (6_000_00, 24)
     assert steps == ["Looking up what's on offer", "Starting a watch for the trip"]
-    assert "₹7,241" in pretend.tool_results()[0]["content"]
+    assert "₹7,241" in pretend.tool_results()[0]
 
 
 def test_an_event_can_be_watched_without_a_price(chat, pretend, store):
@@ -379,7 +389,7 @@ def test_it_knows_what_day_it_is(chat, pretend):
     pretend.will(says("Hi."))
     say(chat, "Hi")
 
-    assert f"{date.today():%A %Y-%m-%d}" in pretend.requests[0]["messages"][0]["content"]
+    assert f"{date.today():%A %Y-%m-%d}" in pretend.requests[0]["messages"][1]["content"]
 
 
 def test_a_flight_link_tells_it_the_cities_and_days(chat, pretend):
@@ -388,7 +398,7 @@ def test_a_flight_link_tells_it_the_cities_and_days(chat, pretend):
     say(chat, f"Watch {link}")
 
     [result] = pretend.tool_results()
-    assert '"kind": "flight"' in result["content"] and '"starts_on": "2027-02-14"' in result["content"]
+    assert '"kind": "flight"' in result and '"starts_on": "2027-02-14"' in result
 
 
 def test_a_trip_can_be_moved_to_another_day(chat, pretend, store):
@@ -399,14 +409,14 @@ def test_a_trip_can_be_moved_to_another_day(chat, pretend, store):
     assert store.get_watch(watch.id).starts_on == BACK
 
 
-def test_a_missing_key_is_explained_to_the_agent(claude, pretend, store, shops):
+def test_a_missing_key_is_explained_to_the_agent(ai, pretend, store, shops):
     google = Google(None, "IN", "INR", shops.fetcher)
-    chat = Chat(claude, store, shops.catalog, shops.fetcher, google, Settings(_env_file=None))
+    chat = Chat(ai, store, shops.catalog, shops.fetcher, google, Settings(_env_file=None))
     pretend.will(start_trip("flight", **GOA), says("You need a key first."))
     say(chat, "Watch flights to Goa")
 
     [result] = pretend.tool_results()
-    assert result["is_error"] and "SerpApi" in result["content"]
+    assert result.startswith("Error: ") and "SerpApi" in result
     assert store.list_watches() == []
 
 
@@ -418,4 +428,4 @@ def test_explaining_an_event_without_a_price_yet(chat, pretend, store):
     say(chat, "Any tickets?")
 
     [result] = pretend.tool_results()
-    assert "no tickets on sale yet" in result["content"]
+    assert "no tickets on sale yet" in result

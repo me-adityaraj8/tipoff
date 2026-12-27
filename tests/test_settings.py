@@ -3,10 +3,10 @@ from tipoff.settings import Settings
 
 def test_empty_lines_in_the_env_file_mean_not_set(tmp_path):
     env = tmp_path / ".env"
-    env.write_text("ANTHROPIC_API_KEY=\nTIPOFF_TELEGRAM_TOKEN=\nTIPOFF_SMTP_PORT=\nTIPOFF_CURRENCY=INR\n")
+    env.write_text("TIPOFF_AI_KEY=\nTIPOFF_TELEGRAM_TOKEN=\nTIPOFF_SMTP_PORT=\nTIPOFF_CURRENCY=INR\n")
     settings = Settings(_env_file=env)
 
-    assert settings.anthropic_api_key is None
+    assert settings.ai_key is None
     assert settings.telegram_token is None
     assert settings.smtp_port == 587
 
@@ -25,10 +25,10 @@ def test_a_channel_is_ready_only_when_everything_it_needs_is_set():
 
 
 def test_secrets_are_hidden_when_printed(monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "super-secret-key")
+    monkeypatch.setenv("TIPOFF_AI_KEY", "super-secret-key")
     settings = Settings(
         _env_file=None, telegram_token="super-secret-token", smtp_password="super-secret-word"
     )
 
-    assert settings.anthropic_api_key.get_secret_value() == "super-secret-key"
+    assert settings.ai_key.get_secret_value() == "super-secret-key"
     assert "super-secret" not in repr(settings)

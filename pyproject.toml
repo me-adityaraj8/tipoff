@@ -5,12 +5,12 @@ description = "A personal agent that watches prices and tells you only when a de
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "anthropic>=2.25",
     "fastapi>=0.168.4",
     "httpx2>=2.18",
     "langchain>=1.7.1",
-    "langchain-anthropic>=1.9.3",
+    "langchain-openai>=1.8.11",
     "langgraph>=1.3.6",
+    "openai>=3.76.1",
     "psycopg[binary,pool]>=3.3.11",
     "pydantic>=2.14",
     "pydantic-settings>=2.16.4",

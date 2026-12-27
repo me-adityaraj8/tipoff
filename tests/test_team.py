@@ -17,9 +17,9 @@ from conftest import (
     flight_watch,
     listing,
 )
-from pretend_claude import says, stops, uses
+from pretend_ai import question, says, stops, tools, uses
 
-from tipoff.agent import Claude
+from tipoff.agent import AI
 from tipoff.cli import ai_judge
 from tipoff.evidence import Case, from_listing
 from tipoff.judge import JudgeError
@@ -31,8 +31,8 @@ JUDGE, CRITIC = "You decide whether", "You challenge"
 
 
 @pytest.fixture
-def judge(claude, shops):
-    team = JudgeTeam(claude, shops.catalog, shops.fetcher)
+def judge(ai, shops):
+    team = JudgeTeam(ai, shops.catalog, shops.fetcher)
 
     def decide(watch, listings, history=()):
         evidence = from_listing if watch.kind == "shopping" else lambda watch, item: []
@@ -61,10 +61,6 @@ def objects(*objections):
     return says(json.dumps({"objections": [{"listing": n, "problem": why} for n, why in objections]}))
 
 
-def question(request) -> str:
-    return request["messages"][0]["content"]
-
-
 def test_a_clear_listing_needs_no_research(judge, watch, pretend):
     pretend.will_as(PLANNER, plans())
     pretend.will_as(JUDGE, verdicts((1, True, "A new phone from a normal shop.")))
@@ -72,7 +68,7 @@ def test_a_clear_listing_needs_no_research(judge, watch, pretend):
     [decision] = judge(watch, [listing()])
 
     assert (decision.good, decision.reason) == (True, "A new phone from a normal shop.")
-    assert decision.judged_by == "claude-opus-5-6"
+    assert decision.judged_by == "openai/gpt-oss-120b"
     assert len(pretend.requests) == 3
     assert pretend.refused == []
 
@@ -90,8 +86,8 @@ def test_the_researchers_look_things_up_and_the_judge_reads_their_reports(judge,
     [decision] = judge(watch, [listing()])
 
     prices, sellers = pretend.asked_as(PRICES), pretend.asked_as(SELLERS)
-    assert [tool["name"] for tool in prices[0]["tools"]] == ["compare_prices"]
-    assert [tool["name"] for tool in sellers[0]["tools"]] == ["open_listing"]
+    assert tools(prices[0]) == ["compare_prices"]
+    assert tools(sellers[0]) == ["open_listing"]
     assert "Is this far too cheap?" in question(prices[0])
     assert "₹1,19,900" in json.dumps(prices[1]["messages"], ensure_ascii=False)
     assert "₹95,000" in json.dumps(sellers[1]["messages"], ensure_ascii=False)
@@ -181,15 +177,15 @@ def test_a_researcher_can_correct_itself_after_a_mistake(judge, watch, pretend):
     pretend.will_as(JUDGE, verdicts((1, False, "Can't tell.")))
     judge(watch, [listing()])
 
-    result = pretend.asked_as(SELLERS)[1]["messages"][-1]["content"][0]
-    assert result["is_error"] is True
-    assert "no listing number 5" in result["content"]
+    result = pretend.asked_as(SELLERS)[1]["messages"][-1]["content"]
+    assert result.startswith("Error: ")
+    assert "no listing number 5" in result
 
 
 def test_facts_are_still_settled_by_code(judge, watch, pretend):
     [decision] = judge(watch, [listing(price=100_001_00)])
 
-    assert pretend.requests == []  # so this cost nothing
+    assert pretend.requests == []  # so this used none of the free limit
     assert decision.judged_by == "rules"
 
 
@@ -202,7 +198,7 @@ def test_a_flight_goes_straight_to_the_judge(judge, store, pretend, shops):
 
     assert decision.good is True
     assert pretend.asked_as(PLANNER) == []  # Google doesn't let programs open its pages
-    assert "traveller" in pretend.asked_as(JUDGE)[0]["system"]
+    assert "traveller" in pretend.asked_as(JUDGE)[0]["messages"][0]["content"]
 
 
 def test_nobody_researches_prices_for_an_event(judge, store, pretend, shops):
@@ -219,21 +215,21 @@ def test_nobody_researches_prices_for_an_event(judge, store, pretend, shops):
     assert len(pretend.asked_as(SELLERS)) == 2
 
 
-def test_every_request_is_paid_for_under_the_name_of_its_agent(judge, watch, pretend, sql):
+def test_every_request_is_counted_under_the_name_of_its_agent(judge, watch, pretend, sql):
     pretend.will_as(PLANNER, plans(("price", 1, "Is it too cheap?")))
     pretend.will_as(PRICES, says("No."))
     pretend.will_as(JUDGE, verdicts((1, True, "Fine.")))
     pretend.will_as(CRITIC, objects())
     judge(watch, [listing()])
 
-    rows = sql("SELECT purpose, cost_usd FROM ai_runs ORDER BY purpose")
+    rows = sql("SELECT purpose, input_tokens + output_tokens AS tokens FROM ai_runs ORDER BY purpose")
     assert [row["purpose"] for row in rows] == ["judge", "judge: critic", "judge: planner", "judge: price"]
-    assert all(float(row["cost_usd"]) == pytest.approx(0.006) for row in rows)
+    assert all(row["tokens"] == 1100 for row in rows)
 
 
 def test_the_daily_limit_stops_the_team_halfway(store, shops, watch, pretend):
     team = JudgeTeam(
-        Claude(pretend.client, store, "claude-opus-5-6", limit_per_day=0.005), shops.catalog, shops.fetcher
+        AI(pretend.client, store, "openai/gpt-oss-120b", tokens_per_day=1000), shops.catalog, shops.fetcher
     )
     pretend.will_as(PLANNER, plans())
     with pytest.raises(JudgeError, match="daily AI limit"):
@@ -245,8 +241,8 @@ def test_the_daily_limit_stops_the_team_halfway(store, shops, watch, pretend):
 @pytest.mark.parametrize("role", [PLANNER, PRICES, JUDGE, CRITIC])
 @pytest.mark.parametrize(
     "turn",
-    [stops("refusal"), stops("max_tokens"), httpx2.Response(500)],
-    ids=["declined", "cut off", "Claude is down"],
+    [stops("content_filter"), stops("length"), httpx2.Response(500)],
+    ids=["declined", "cut off", "the AI is down"],
 )
 def test_if_anyone_fails_nothing_is_approved(judge, watch, pretend, role, turn):
     answers = {
@@ -272,9 +268,9 @@ def test_an_unclear_verdict_approves_nothing(judge, watch, pretend, text):
 
 
 @pytest.mark.parametrize("chosen, kind", [("single", "JudgeAgent"), ("team", "JudgeTeam")])
-def test_the_settings_choose_the_judge(chosen, kind, claude, shops):
+def test_the_settings_choose_the_judge(chosen, kind, ai, shops):
     settings = Settings(_env_file=None, judge=chosen)
-    assert type(ai_judge(settings, claude, shops.catalog, shops.fetcher)).__name__ == kind
+    assert type(ai_judge(settings, ai, shops.catalog, shops.fetcher)).__name__ == kind
 
 
 def test_langgraph_is_only_loaded_for_the_team():

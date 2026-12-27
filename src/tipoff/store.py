@@ -609,26 +609,23 @@ class Store:
                 [error, MAX_TRIES, alert_id, channel],
             )
 
-    # --- the AI budget -------------------------------------------------------------
+    # --- the AI's limit ------------------------------------------------------------
 
-    def record_ai_run(
-        self, purpose: str, model: str, input_tokens: int, output_tokens: int, cost_usd: float
-    ) -> None:
+    def record_ai_run(self, purpose: str, model: str, input_tokens: int, output_tokens: int) -> None:
         with self.pool.connection() as conn:
             conn.execute(
-                "INSERT INTO ai_runs (purpose, model, input_tokens, output_tokens, cost_usd) "
-                "VALUES (%s, %s, %s, %s, %s)",
-                [purpose, model, input_tokens, output_tokens, cost_usd],
+                "INSERT INTO ai_runs (purpose, model, input_tokens, output_tokens) VALUES (%s, %s, %s, %s)",
+                [purpose, model, input_tokens, output_tokens],
             )
 
-    def ai_spent_today(self) -> float:
-        """US dollars spent in the last 24 hours."""
+    def ai_tokens_today(self) -> int:
+        """Sent and written in the last 24 hours."""
         with self.pool.connection() as conn:
             row = conn.execute(
-                "SELECT coalesce(sum(cost_usd), 0) AS spent FROM ai_runs "
+                "SELECT coalesce(sum(input_tokens + output_tokens), 0) AS used FROM ai_runs "
                 "WHERE created_at > now() - interval '24 hours'"
             ).fetchone()
-        return float(row["spent"])
+        return int(row["used"])
 
     # --- the product lists of big shops -------------------------------------------
 

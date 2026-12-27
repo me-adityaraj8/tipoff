@@ -145,14 +145,13 @@ CREATE TABLE IF NOT EXISTS deliveries (
     PRIMARY KEY (alert_id, channel)
 );
 
--- Every AI call and what it cost, so the daily limit can be enforced.
+-- Every AI call and how much it used, so the daily limit can be enforced.
 CREATE TABLE IF NOT EXISTS ai_runs (
     id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     purpose       text        NOT NULL,
     model         text        NOT NULL,
     input_tokens  int         NOT NULL,
     output_tokens int         NOT NULL,
-    cost_usd      numeric     NOT NULL,
     created_at    timestamptz NOT NULL DEFAULT now()
 );
 
@@ -197,6 +196,7 @@ ALTER TABLE watches ADD COLUMN IF NOT EXISTS ends_on date;
 ALTER TABLE watches ADD COLUMN IF NOT EXISTS people int NOT NULL DEFAULT 1;
 ALTER TABLE watches ADD COLUMN IF NOT EXISTS nonstop boolean NOT NULL DEFAULT false;
 ALTER TABLE prices ALTER COLUMN price DROP NOT NULL;
+ALTER TABLE ai_runs DROP COLUMN IF EXISTS cost_usd;  -- from when the AI wasn't free
 ALTER TABLE decisions ADD COLUMN IF NOT EXISTS offer_id text;
 ALTER TABLE decisions ADD COLUMN IF NOT EXISTS price_now bigint;
 ALTER TABLE decisions ADD COLUMN IF NOT EXISTS picture text;

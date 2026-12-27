@@ -1,4 +1,4 @@
-"""The whole program, started the way a person starts it. Nothing here can reach the real Claude."""
+"""The whole program, started the way a person starts it. Nothing here can reach the real AI."""
 
 import os
 import re
@@ -29,8 +29,8 @@ class Program:
     def __init__(self, folder, *words, **settings):
         self.port = settings.setdefault("TIPOFF_PORT", str(free_port()))
         self.home = f"http://127.0.0.1:{self.port}"
-        # An empty folder as home, and no keys, so that it can't find your .env file or your Claude account.
-        clean = {k: v for k, v in os.environ.items() if not k.startswith(("ANTHROPIC", "TIPOFF"))}
+        # An empty folder as home, and no keys, so that it can't find your .env file.
+        clean = {k: v for k, v in os.environ.items() if not k.startswith("TIPOFF")}
         ours = {"TIPOFF_DATABASE_URL": f"{SERVER}/{TEST_DB}", "TIPOFF_BIG_SHOPS": "false"}
         env = clean | {"HOME": str(folder)} | ours | settings
         self.process = subprocess.Popen(
@@ -175,7 +175,7 @@ def test_turning_on_the_ai_gives_it_a_look_at_what_the_rules_turned_down(program
     store.finish_check(
         store.take_next_check(), [Decision(listing(), False, "It looks like a case.", "rules")]
     )
-    tipoff = program(ANTHROPIC_API_KEY=key, TIPOFF_AI_LIMIT_PER_DAY="0")
+    tipoff = program(TIPOFF_AI_KEY=key, TIPOFF_AI_TOKENS_PER_DAY="0")
     tipoff.wait_for(lambda: tipoff.call("GET", "/api/state"))
 
     assert len(store.recent_decisions(watch.id)) == left
@@ -211,20 +211,16 @@ def test_a_mistake_in_the_env_file_is_explained(program, tmp_path):
     assert "Traceback" not in output
 
 
-@pytest.mark.parametrize("sign_in", ["none", "empty key", "key", "browser"])
-def test_the_ai_library_is_only_loaded_when_the_ai_may_be_on(tmp_path, sign_in):
+@pytest.mark.parametrize("key", [None, "", "made-up"], ids=["no key", "empty key", "key"])
+def test_the_ai_library_is_only_loaded_when_the_ai_is_on(tmp_path, key):
     """It's most of the work of starting, and a small free host wakes up whenever somebody visits."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("ANTHROPIC", "TIPOFF"))}
-    env["HOME"] = str(tmp_path)
-    if sign_in in ("key", "empty key"):
-        env["ANTHROPIC_API_KEY"] = "made-up" if sign_in == "key" else ""
-    if sign_in == "browser":  # where "ant auth login" keeps it
-        (tmp_path / ".config" / "anthropic").mkdir(parents=True)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("TIPOFF")} | {"HOME": str(tmp_path)}
+    if key is not None:
+        env["TIPOFF_AI_KEY"] = key
     code = (
-        "import sys; from tipoff.cli import claude_client; from tipoff.settings import read_settings; "
-        "client = claude_client(read_settings()); print('anthropic' in sys.modules, client is not None)"
+        "import sys; from tipoff.cli import ai_client; from tipoff.settings import read_settings; "
+        "client = ai_client(read_settings()); print('openai' in sys.modules, client is not None)"
     )
     told = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env, text=True, capture_output=True)
 
-    needed = sign_in in ("key", "browser")
-    assert told.stdout.split() == [str(needed), str(needed)], told.stderr
+    assert told.stdout.split() == [str(bool(key))] * 2, told.stderr

@@ -301,7 +301,7 @@ def test_the_step_says_what_was_done(look, shops):
 
 def approved(item):
     doubt = Evidence("product", "no", "The title doesn't mention “pro”.")
-    return Decision(item, True, "It's the Pro.", "claude-opus-5-6", evidence=(doubt,))
+    return Decision(item, True, "It's the Pro.", "openai/gpt-oss-120b", evidence=(doubt,))
 
 
 def test_a_title_that_the_ai_accepts_still_gets_a_second_look(shops, registry):

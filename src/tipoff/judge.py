@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, ValidationError
 
-from tipoff.agent import AgentError, Claude, Tool
+from tipoff.agent import AI, AgentError, Tool
 from tipoff.evidence import Case
 from tipoff.models import Decision, Evidence, Listing, Problem, Watch, format_length, format_money
 from tipoff.rules import by_evidence
@@ -100,15 +100,15 @@ class ComparePrices(BaseModel):
 
 
 class JudgeAgent:
-    """Asks Claude to judge listings. It can look things up, but it can't change anything."""
+    """Asks the AI to judge listings. It can look things up, but it can't change anything."""
 
-    def __init__(self, claude: Claude, catalog: Catalog, fetcher: Fetcher):
-        self.claude = claude
+    def __init__(self, ai: AI, catalog: Catalog, fetcher: Fetcher):
+        self.ai = ai
         self.catalog = catalog
         self.fetcher = fetcher
 
     def __call__(self, watch: Watch, cases: list[Case], history: list[dict]) -> list[Decision]:
-        """Facts settle most listings. Claude judges the rest, and also a few whose title looks wrong."""
+        """Facts settle most listings. The AI judges the rest, and also a few whose title looks wrong."""
         doubtful = [
             case
             for case in cases
@@ -125,7 +125,7 @@ class JudgeAgent:
         except AgentError as problem:
             raise JudgeError(str(problem)) from problem
         except ValidationError as problem:
-            raise JudgeError("Claude's answer wasn't clear, so nothing was approved.") from problem
+            raise JudgeError("The AI's answer wasn't clear, so nothing was approved.") from problem
 
         decisions = []
         for number, case in enumerate(cases, start=1):
@@ -135,7 +135,7 @@ class JudgeAgent:
                 reason, check_first = _tidy(about_it[-1].reason), _tidy(about_it[-1].check_first)
                 check_first = check_first if good else ""
                 decisions.append(
-                    Decision(case.listing, good, reason, self.claude.model, check_first, case.evidence)
+                    Decision(case.listing, good, reason, self.ai.model, check_first, case.evidence)
                 )
         return decisions
 
@@ -143,7 +143,7 @@ class JudgeAgent:
         """One agent looks things up and decides. JudgeTeam does this part with several."""
         messages = [{"role": "user", "content": question}]
         instructions = INSTRUCTIONS if watch.kind == "shopping" else TRIP_INSTRUCTIONS
-        *_, answer = self.claude.run("judge", instructions, messages, tools, answer_as=Verdicts)
+        *_, answer = self.ai.run("judge", instructions, messages, tools, answer_as=Verdicts)
         return Verdicts.model_validate_json(answer.text).verdicts
 
     def _tools(self, watch: Watch, listings: list[Listing]) -> list[Tool]:

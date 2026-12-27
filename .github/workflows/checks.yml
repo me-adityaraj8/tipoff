@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 15
     env:
       TIPOFF_DATABASE_URL: ${{ secrets.TIPOFF_DATABASE_URL }}
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      TIPOFF_AI_KEY: ${{ secrets.TIPOFF_AI_KEY }}
       TIPOFF_SERPAPI_KEY: ${{ secrets.TIPOFF_SERPAPI_KEY }}
       TIPOFF_TELEGRAM_TOKEN: ${{ secrets.TIPOFF_TELEGRAM_TOKEN }}
       TIPOFF_TELEGRAM_CHAT_ID: ${{ secrets.TIPOFF_TELEGRAM_CHAT_ID }}

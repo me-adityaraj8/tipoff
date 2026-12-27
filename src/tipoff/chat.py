@@ -12,7 +12,7 @@ from datetime import date
 
 from pydantic import BaseModel, Field
 
-from tipoff.agent import AgentError, Claude, Step, Tool
+from tipoff.agent import AI, AgentError, Step, Tool
 from tipoff.models import Listing, Problem, WantedCondition, Watch, format_money, format_when, in_paise
 from tipoff.settings import Settings
 from tipoff.sources.catalog import Catalog
@@ -87,14 +87,14 @@ class ExplainWatch(BaseModel):
 class Chat:
     def __init__(
         self,
-        claude: Claude,
+        ai: AI,
         store: Store,
         catalog: Catalog,
         fetcher: Fetcher,
         google: Google,
         settings: Settings,
     ):
-        self.claude = claude
+        self.ai = ai
         self.store = store
         self.catalog = catalog
         self.fetcher = fetcher
@@ -120,7 +120,7 @@ class Chat:
             sent = " ".join([m["text"] for m in before if m["role"] == "person"] + [text])
             question = [{"role": "user", "content": self._opening(before, text)}]
             steps = []
-            for event in self.claude.run("chat", INSTRUCTIONS, question, self._tools(sent)):
+            for event in self.ai.run("chat", INSTRUCTIONS, question, self._tools(sent)):
                 if isinstance(event, Step):
                     steps.append(_in_words(event))
                     yield {"step": steps[-1]}
