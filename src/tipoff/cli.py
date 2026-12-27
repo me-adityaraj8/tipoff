@@ -37,6 +37,7 @@ from tipoff.sources.fetch import Fetcher
 from tipoff.sources.google import Google
 from tipoff.sources.shops import SHOPS, BigShops
 from tipoff.store import Store
+from tipoff.tracing import tracing_for
 from tipoff.web import create_app
 
 if TYPE_CHECKING:
@@ -57,7 +58,10 @@ class Tipoff:
         )
         fetcher = Fetcher(own_port=settings.port, own_host=settings.page_host)
         google = Google(settings.serpapi_key, settings.country, settings.currency, fetcher)
-        self.ai = AI(ai_client(settings), self.store, settings.model, settings.ai_tokens_per_day)
+        self.tracing = tracing_for(settings)
+        self.ai = AI(
+            ai_client(settings), self.store, settings.model, settings.ai_tokens_per_day, self.tracing
+        )
 
         judge = RuleJudge()
         if self.ai.has_key:
@@ -140,6 +144,7 @@ def run(settings: Settings, what: str) -> None:
     if what == "once":
         tipoff.background.run_once()
         tipoff.store.note_worker("schedule", back_in_minutes=300)  # they can start late
+        tipoff.tracing.close()
         tipoff.store.close()
         return
     if what != "page":
@@ -161,6 +166,7 @@ def run(settings: Settings, what: str) -> None:
         pass
     finally:
         tipoff.background.stop()
+        tipoff.tracing.close()
         tipoff.store.close()
 
 

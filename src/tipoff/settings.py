@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     judge: Literal["single", "team"] = "single"  # one agent, or several that check each other. See team.py
     ai_tokens_per_day: int = Field(default=200_000, ge=0)
 
+    langfuse_public_key: str | None = None  # records what the AI does, step by step. See tracing.py
+    langfuse_secret_key: SecretStr | None = None
+    langfuse_address: str = "https://cloud.langfuse.com"  # in the EU. Each region has its own accounts
+
     telegram_token: SecretStr | None = None
     telegram_chat_id: str | None = None
     smtp_host: str | None = None

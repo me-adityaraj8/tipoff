@@ -9,7 +9,7 @@
 
 **An AI agent that watches prices and speaks up only when a deal is real.**
 
-[![Tests](https://img.shields.io/github/actions/workflow/status/me-adityaraj8/tipoff/tests.yml?branch=main&style=for-the-badge&label=tests&logo=github&color=2EA043)](https://github.com/me-adityaraj8/tipoff/actions/workflows/tests.yml) ![Python 3.12+](https://img.shields.io/badge/Python%203.12%2B-3776AB?style=for-the-badge&logo=python&logoColor=white) ![LangGraph](https://img.shields.io/badge/LangGraph-E5484D?style=for-the-badge&logo=langgraph&logoColor=white) ![LangChain](https://img.shields.io/badge/LangChain-0E9F6E?style=for-the-badge&logo=langchain&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white) ![Pydantic](https://img.shields.io/badge/Pydantic-E92063?style=for-the-badge&logo=pydantic&logoColor=white)
+[![Tests](https://img.shields.io/github/actions/workflow/status/me-adityaraj8/tipoff/tests.yml?branch=main&style=for-the-badge&label=tests&logo=github&color=2EA043)](https://github.com/me-adityaraj8/tipoff/actions/workflows/tests.yml) ![Python 3.12+](https://img.shields.io/badge/Python%203.12%2B-3776AB?style=for-the-badge&logo=python&logoColor=white) ![LangGraph](https://img.shields.io/badge/LangGraph-E5484D?style=for-the-badge&logo=langgraph&logoColor=white) ![LangChain](https://img.shields.io/badge/LangChain-0E9F6E?style=for-the-badge&logo=langchain&logoColor=white) ![Langfuse](https://img.shields.io/badge/Langfuse-0A6CFF?style=for-the-badge&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white) ![Pydantic](https://img.shields.io/badge/Pydantic-E92063?style=for-the-badge&logo=pydantic&logoColor=white)
 
 ![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL%2017-4169E1?style=for-the-badge&logo=postgresql&logoColor=white) ![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white) ![HTML, CSS, JS](https://img.shields.io/badge/HTML%2C%20CSS%2C%20JS-E34F26?style=for-the-badge&logo=html5&logoColor=white) ![pytest](https://img.shields.io/badge/pytest-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white) ![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)
 
@@ -72,6 +72,7 @@ Plain code decides whatever can be decided exactly: prices, limits, dates and st
 |---|---|
 | **Agent loop without a framework** | About 200 lines in [`agent.py`](src/tipoff/agent.py): typed tools, structured answers, prompt caching, a step limit and a daily spending limit. The judge and the chat share it |
 | **A team of agents, with LangGraph** | In [`team.py`](src/tipoff/team.py), a planner decides what to look up, researchers work side by side, a judge decides, and a critic can send an approval back once. `TIPOFF_JUDGE=team` turns it on |
+| **Every AI run traced, without anyone's words** | With [Langfuse](https://langfuse.com), in [`tracing.py`](src/tipoff/tracing.py): each request, tool, token count and failure. A list of what may leave keeps messages, watches and listings here. Only scoring, where everything is made up, sends the text too |
 | **Built for hostile listings** | Strangers write the listings, and some may try to trick the AI. The judge's tools can only read, and code checks its answer, so it can't approve a price over your limit or change a link |
 | **Postgres as the job queue** | Workers claim checks with `FOR UPDATE SKIP LOCKED` and a lock that runs out. If one crashes, another repeats the check. Decisions and their alert are saved in one transaction |
 | **Alerts that retry** | Each channel backs off on its own, so a Telegram outage doesn't delay or repeat an email |
@@ -119,6 +120,7 @@ All of these are optional. Copy [.env.example](.env.example) to `.env`, fill in 
 | To turn on | Set | Cost |
 |---|---|---|
 | The AI judge and the chat | `TIPOFF_AI_KEY`, from [Groq](https://console.groq.com/keys), which runs the open model gpt-oss-120b | [Free, with a daily limit](https://console.groq.com/docs/rate-limits) |
+| A record of every AI run | `TIPOFF_LANGFUSE_PUBLIC_KEY`, `TIPOFF_LANGFUSE_SECRET_KEY`, from [Langfuse](https://cloud.langfuse.com) | [Free for 50,000 steps a month](https://langfuse.com/pricing) |
 | Flights, hotels and events | `TIPOFF_SERPAPI_KEY`, from [SerpApi](https://serpapi.com) | [Free for 250 searches a month](https://serpapi.com/pricing) |
 | Telegram alerts | `TIPOFF_TELEGRAM_TOKEN`, `TIPOFF_TELEGRAM_CHAT_ID` | Free |
 | Email alerts | The `TIPOFF_SMTP_` settings, `TIPOFF_EMAIL_TO` | Your email account's |
@@ -149,6 +151,7 @@ The tests use a real Postgres, and stand-ins for the AI, Google, the shops, Tele
 | `drops.py` | Price history: what's usual, what's a real drop, and what's news |
 | `agent.py`, `judge.py`, `chat.py` | The agent loop, and the two agents that use it |
 | `team.py` | The judge as a team of agents, built with LangGraph and LangChain |
+| `tracing.py` | What Langfuse gets to see of an AI run, and what it doesn't |
 | `rules.py`, `trip_rules.py` | The simple rules that the judge has to beat |
 | `store.py` | The database, which is also the job queue |
 | `web.py`, `accounts.py`, `static/` | The page, and signing in |

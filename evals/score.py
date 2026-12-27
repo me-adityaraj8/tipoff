@@ -39,6 +39,7 @@ from tipoff.sources import SourceError
 from tipoff.sources.google import Google
 from tipoff.steps import Steps
 from tipoff.store import NO_DATABASE, Store
+from tipoff.tracing import tracing_for
 
 HERE = Path(__file__).parent
 PARTS = ["single", "team", "chat"]
@@ -349,9 +350,10 @@ def main() -> None:
         raise Problem("There's no AI key yet, so there's no AI to score. The README says how to add one.")
     parts = PARTS if wanted.part == "all" else [wanted.part]
     store = ScratchStore(settings)
+    tracing = tracing_for(settings, "scoring", with_text=True)  # everything here is made up
     try:
         patient = client.with_options(max_retries=10)  # free limits per minute mean a lot of waiting
-        ai = AI(patient, store, wanted.model or settings.model, tokens_per_day=wanted.limit)
+        ai = AI(patient, store, wanted.model or settings.model, wanted.limit, tracing)
         print(f"Asking {ai.model}. Free limits are per minute, so this can take a while.", flush=True)
         used = []
         for kind in [part for part in parts if part != "chat"]:
@@ -376,6 +378,7 @@ def main() -> None:
         if not finished:
             print("Some got no answer, so these numbers are too low. Try --part, or again tomorrow.")
     finally:
+        tracing.close()
         store.close()
 
 

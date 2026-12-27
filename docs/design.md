@@ -99,6 +99,8 @@ A deal can also be taken back. If a later look finds a problem, its card says so
 | Everything runs in containers that restart themselves | It starts with one command, and keeps going after a crash or a restart | Docker has to be installed | It moves to a server |
 | On free hosting, GitHub starts one round of checks every two hours | Costs nothing, and the page may sleep | Checks can start late, and at most every two hours | You need checks every hour, then a worker that's always on |
 | The AI is an open model on Groq's free plan, asked through the form of API that most providers share | Nothing to pay, and by default Groq doesn't keep what it's sent. Another provider is a change of settings | Small limits per minute and per day, so it can be slow | The free plan ends, or its limits are too small |
+| Langfuse records AI runs, but on the live site only their shape: steps, time, tokens and failures | You can see where a run went wrong or got slow, and no other company gets people's messages | You can't read what was said in a live run. To see that, repeat it with made-up listings | People agree to share their runs |
+| The filter for that is ours, right before sending, and lists what may leave | Langfuse's own filter can't change the text of an error, which can repeat an answer | A new field from Langfuse stays out until it's added | Langfuse's filter covers errors too |
 | A daily limit on AI use | A bug can't use up everyone's share | Judging waits until tomorrow once it's reached | The limit is hit on more than 2 days a week |
 
 ## Rules that come with the data

@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field, ValidationError
 from tipoff.agent import AI, MAX_TOKENS, AgentError, Tool, explain, unfinished
 from tipoff.judge import SHOPPING, TRIP_INSTRUCTIONS, JudgeAgent, Verdict, Verdicts
 from tipoff.models import Problem, Watch
+from tipoff.tracing import failed
 
 log = logging.getLogger("tipoff")
 
@@ -129,9 +130,21 @@ class JudgeTeam(JudgeAgent):
     """Decides like JudgeAgent, with the same facts and rules, but several agents do the thinking."""
 
     def _verdicts(self, watch: Watch, question: str, listings: int, tools: list[Tool]) -> list[Verdict]:
+        trace = self.ai.tracing.start("team", "agent", input=question)
+        try:
+            verdicts = self._decide(watch, question, listings, tools, self.ai.tracing.for_langchain(trace))
+            trace.update(output=[one.model_dump() for one in verdicts])
+            return verdicts
+        except AgentError as problem:
+            failed(trace, str(problem))
+            raise
+        finally:
+            trace.end()
+
+    def _decide(self, watch, question, listings, tools, callbacks: list) -> list[Verdict]:
         team = self._graph(watch, listings, tools)
         try:
-            return team.invoke({"question": question})["verdicts"]
+            return team.invoke({"question": question}, {"callbacks": callbacks})["verdicts"]
         except (OutputParserException, ValidationError) as problem:
             raise AgentError("The AI's answer wasn't clear, so nothing was approved.") from problem
         except openai.OpenAIError as problem:
@@ -214,6 +227,7 @@ class JudgeTeam(JudgeAgent):
 
     def _model(self, purpose: str) -> ChatOpenAI:
         return ChatOpenAI(
+            name=purpose,
             model=self.ai.model,
             max_tokens=MAX_TOKENS,
             api_key=self.ai.client.api_key,

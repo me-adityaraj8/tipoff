@@ -21,6 +21,7 @@ from pydantic import BaseModel, ValidationError
 
 from tipoff.models import Problem
 from tipoff.store import Store
+from tipoff.tracing import OFF, Nothing, Tracing, failed
 
 if TYPE_CHECKING:
     import openai
@@ -69,11 +70,19 @@ class Answer:
 
 
 class AI:
-    def __init__(self, client: openai.OpenAI | None, store: Store, model: str, tokens_per_day: int):
+    def __init__(
+        self,
+        client: openai.OpenAI | None,
+        store: Store,
+        model: str,
+        tokens_per_day: int,
+        tracing: Tracing | Nothing = OFF,
+    ):
         self.client = client
         self._store = store
         self.model = model
         self.tokens_per_day = tokens_per_day
+        self.tracing = tracing
 
     @property
     def has_key(self) -> bool:
@@ -90,6 +99,19 @@ class AI:
         """Yield each Step as it happens, and an Answer at the end."""
         if not self.has_key:
             raise AgentError("There's no AI key yet, so the AI is off.")
+        trace = self.tracing.start(purpose, "agent", input=messages)
+        try:
+            for event in self._steps(purpose, instructions, messages, tools, answer_as, trace):
+                if isinstance(event, Answer):
+                    trace.update(output=event.text)
+                yield event
+        except AgentError as problem:
+            failed(trace, str(problem))
+            raise
+        finally:  # also when nobody waits for the answer any more
+            trace.end()
+
+    def _steps(self, purpose, instructions, messages, tools, answer_as, trace) -> Iterator[Step | Answer]:
         if (
             answer_as and tools
         ):  # a request can't have both tools and a fixed form, so answering is a tool too
@@ -98,7 +120,7 @@ class AI:
         messages = [{"role": "system", "content": instructions}, *messages]
         tool_named = {tool.name: tool for tool in tools}
         for _ in range(MAX_STEPS):
-            choice = self._ask(purpose, messages, tools, None if tools else answer_as).choices[0]
+            choice = self._ask(purpose, messages, tools, None if tools else answer_as, trace).choices[0]
             calls = choice.message.tool_calls or []
             if choice.finish_reason not in ("stop", "tool_calls"):  # any tool call in it may be incomplete
                 raise AgentError(unfinished(choice.finish_reason))
@@ -121,11 +143,11 @@ class AI:
                     return
                 if call.function.name != HAND_IN:
                     yield Step(call.function.name, _inputs(call))
-                result = _use(tool_named.get(call.function.name), call)
+                result = _use(tool_named.get(call.function.name), call, trace)
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
         raise AgentError("That took too many steps, so I stopped.")
 
-    def _ask(self, purpose, messages, tools, answer_as) -> ChatCompletion:
+    def _ask(self, purpose, messages, tools, answer_as, trace) -> ChatCompletion:
         self.check_limit()
         import openai
 
@@ -142,7 +164,7 @@ class AI:
 
         try:
             try:
-                response = self.client.chat.completions.create(**request)
+                response = self._send(request, trace)
             except openai.BadRequestError as problem:
                 if problem.code != GARBLED:
                     raise
@@ -150,7 +172,7 @@ class AI:
                     f"That tool call was refused, so nothing happened. Correct it: {problem.message[:1000]}"
                 )
                 request["messages"] = [*messages, {"role": "user", "content": wrong}]
-                response = self.client.chat.completions.create(**request)
+                response = self._send(request, trace)
         except openai.OpenAIError as problem:
             log.warning("AI request failed: %s", problem)
             raise AgentError(explain(problem)) from problem
@@ -158,6 +180,29 @@ class AI:
         if response.usage:
             self.record(purpose, response.usage.prompt_tokens, response.usage.completion_tokens)
         return response
+
+    def _send(self, request: dict, trace: Any) -> ChatCompletion:
+        """One request, as one step of the trace."""
+        import openai
+
+        step = trace.start_observation(
+            name="ask the AI", as_type="generation", model=self.model, input=request["messages"]
+        )
+        try:
+            response = self.client.chat.completions.create(**request)
+            used = response.usage
+            step.update(
+                output=response.choices[0].message.model_dump(exclude_none=True),
+                usage_details={"input": used.prompt_tokens, "output": used.completion_tokens}
+                if used
+                else None,
+            )
+            return response
+        except openai.OpenAIError as problem:
+            failed(step, explain(problem))
+            raise
+        finally:
+            step.end()
 
     def check_limit(self) -> None:
         """Stops a request before it's sent, once today's share is used up."""
@@ -223,8 +268,18 @@ def _inputs(call: ChatCompletionMessageToolCall) -> dict:
     return inputs if isinstance(inputs, dict) else {}
 
 
-def _use(tool: Tool | None, call: ChatCompletionMessageToolCall) -> str:
-    """Run one tool. Problems go back to the AI as an answer, so it can correct itself."""
+def _use(tool: Tool | None, call: ChatCompletionMessageToolCall, trace: Any) -> str:
+    """Run one tool, as one step of the trace."""
+    name = tool.name if tool else "a tool that doesn't exist"  # the AI made that name up, from anything
+    step = trace.start_observation(name=name, as_type="tool", input=_inputs(call))
+    result = _run(tool, call)
+    step.update(output=result, level="WARNING" if result.startswith("Error: ") else None)
+    step.end()
+    return result
+
+
+def _run(tool: Tool | None, call: ChatCompletionMessageToolCall) -> str:
+    """Problems go back to the AI as an answer, so it can correct itself."""
     try:
         if tool is None:
             raise Problem(f"There's no tool called {call.function.name}")
