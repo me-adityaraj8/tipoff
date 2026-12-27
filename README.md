@@ -9,11 +9,11 @@
 
 **An AI agent that watches prices and speaks up only when a deal is real.**
 
-<a href="https://github.com/me-adityaraj8/tipoff/actions/workflows/tests.yml"><img src="https://github.com/me-adityaraj8/tipoff/actions/workflows/tests.yml/badge.svg?branch=main" alt="Tests" height="28"></a> ![Python 3.12+](docs/badges/python.svg) ![LangGraph](docs/badges/langgraph.svg) ![LangChain](docs/badges/langchain.svg) ![MCP](docs/badges/mcp.svg) ![Langfuse](docs/badges/langfuse.svg) ![FastAPI](docs/badges/fastapi.svg) ![Pydantic](docs/badges/pydantic.svg)
+<a href="https://github.com/me-adityaraj8/tipoff/actions/workflows/tests.yml"><img src="https://github.com/me-adityaraj8/tipoff/actions/workflows/tests.yml/badge.svg?branch=main" alt="Tests" width="150"></a> ![Python 3.12+](docs/badges/python.svg) ![LangGraph](docs/badges/langgraph.svg) ![LangChain](docs/badges/langchain.svg) ![MCP](docs/badges/mcp.svg) ![Langfuse](docs/badges/langfuse.svg)
 
-![PostgreSQL 17](docs/badges/postgresql.svg) ![Docker](docs/badges/docker.svg) ![HTML, CSS, JS](docs/badges/html-css-js.svg) ![pytest](docs/badges/pytest.svg) ![GitHub Actions](docs/badges/github-actions.svg)
+![FastAPI](docs/badges/fastapi.svg) ![Pydantic](docs/badges/pydantic.svg) ![PostgreSQL 17](docs/badges/postgresql.svg) ![Docker](docs/badges/docker.svg) ![HTML, CSS, JS](docs/badges/html-css-js.svg) ![pytest](docs/badges/pytest.svg)
 
-![Render](docs/badges/render.svg) ![Neon](docs/badges/neon.svg) ![Telegram](docs/badges/telegram.svg) ![Brevo](docs/badges/brevo.svg)
+![GitHub Actions](docs/badges/github-actions.svg) ![Render](docs/badges/render.svg) ![Neon](docs/badges/neon.svg) ![Telegram](docs/badges/telegram.svg) ![Brevo](docs/badges/brevo.svg)
 
 [**Try it live**](https://me-adityaraj8.github.io/tipoff/) &nbsp;•&nbsp; [Run it yourself](#run-it-yourself) &nbsp;•&nbsp; [How it works](#how-it-works) &nbsp;•&nbsp; [Results](#results) &nbsp;•&nbsp; [Design notes](docs/design.md)
 
