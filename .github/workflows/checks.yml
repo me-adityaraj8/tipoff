@@ -5,7 +5,8 @@ name: Check prices
 # When people can sign up, it also needs what the README lists under "Let people sign up".
 on:
   schedule:
-    - cron: "23 */2 * * *" # not on the hour, when GitHub is busy
+    # GitHub skips most of these when it is busy, so ask often. A round only checks the watches that are due.
+    - cron: "7,37 * * * *"
   workflow_dispatch:
 
 permissions:

@@ -13,7 +13,7 @@ With an address but neither a password nor accounts, it refuses to start. A host
 
 ## For free
 
-The page runs on [Render](https://render.com), the database on [Neon](https://neon.com), and GitHub does the checks every two hours. Render's free plan sleeps after 15 quiet minutes, and the next visitor can get a 502 error while it wakes up. The [front page](#a-front-page-that-never-sleeps) hides that. The checks don't need Render.
+The page runs on [Render](https://render.com), the database on [Neon](https://neon.com), and GitHub does the checks. It's asked to start a round every 30 minutes, but skips many of them, so a check can still be late. Render's free plan sleeps after 15 quiet minutes, and the next visitor can get a 502 error while it wakes up. The [front page](#a-front-page-that-never-sleeps) hides that. The checks don't need Render.
 
 1. **Neon:** make a project, near Singapore if you can, and copy its connection string. It's a password, so don't share it.
 2. **GitHub:** save it for the scheduled checks. This asks for it without showing it:
