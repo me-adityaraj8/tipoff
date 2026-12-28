@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 304" width="960" height="304" role="img" aria-labelledby="approval-light-title approval-light-desc">
+<title id="approval-light-title">How the chat agent waits for approval</title>
+<desc id="approval-light-desc">The chat graph alternates between thinking and acting. Before it pauses or stops a watch, it saves a checkpoint in PostgreSQL and waits for the user's decision.</desc>
+<defs><marker id="approval-light-arrow" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 9 4 0 8z" fill="#737a82"/></marker></defs>
+<rect x=".5" y=".5" width="959" height="303" rx="12" fill="#f4f5f6" stroke="#e5e7ea"/>
+<path d="M136 116H208" fill="none" stroke="#737a82" stroke-width="1.5" marker-end="url(#approval-light-arrow)"/>
+<path d="M376 116H472" fill="none" stroke="#737a82" stroke-width="1.5" marker-end="url(#approval-light-arrow)"/>
+<text x="422" y="106" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="500" text-anchor="middle">Tool call</text>
+<path d="M640 116H768" fill="none" stroke="#737a82" stroke-width="1.5" marker-end="url(#approval-light-arrow)"/>
+<text x="702" y="106" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="500" text-anchor="middle">No</text>
+<path d="M556 148V208" fill="none" stroke="#737a82" stroke-width="1.5" marker-end="url(#approval-light-arrow)"/>
+<text x="568" y="182" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="500" text-anchor="start">Yes</text>
+<path d="M672 244H844Q852 244 852 236V148" fill="none" stroke="#737a82" stroke-width="1.5" marker-end="url(#approval-light-arrow)"/>
+<text x="760" y="234" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="500" text-anchor="middle">Decision</text>
+<path d="M852 84V52Q852 44 844 44H300Q292 44 292 52V84" fill="none" stroke="#737a82" stroke-width="1.5" marker-end="url(#approval-light-arrow)"/>
+<text x="572" y="34" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="500" text-anchor="middle">Result</text>
+<path d="M292 148V224" fill="none" stroke="#737a82" stroke-width="1.5" marker-end="url(#approval-light-arrow)"/>
+<text x="304" y="190" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="500" text-anchor="start">Answer</text>
+<rect x="24" y="96" width="112" height="40" rx="20" fill="#f3f4f6" stroke="#c6cbd1"/>
+<text x="80.0" y="121" fill="#111317" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="14" font-weight="600" text-anchor="middle">Message</text>
+<rect x="208" y="84" width="168" height="64" rx="8" fill="#ffffff" stroke="#c6cbd1"/>
+<text x="292.0" y="112" fill="#111317" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Think</text>
+<text x="292.0" y="131" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="400" text-anchor="middle">LLM picks the next step</text>
+<rect x="472" y="84" width="168" height="64" rx="8" fill="#ffffff" stroke="#c6cbd1"/>
+<text x="556.0" y="112" fill="#111317" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Check</text>
+<text x="556.0" y="131" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="400" text-anchor="middle">Approval required?</text>
+<rect x="768" y="84" width="168" height="64" rx="8" fill="#ffffff" stroke="#c6cbd1"/>
+<text x="852.0" y="112" fill="#111317" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Act</text>
+<text x="852.0" y="131" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="400" text-anchor="middle">Runs the tool</text>
+<rect x="236" y="224" width="112" height="40" rx="20" fill="#f3f4f6" stroke="#c6cbd1"/>
+<text x="292.0" y="249" fill="#111317" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="14" font-weight="600" text-anchor="middle">Reply</text>
+<rect x="440" y="208" width="232" height="72" rx="8" fill="#e3f7eb" stroke="#00733e"/>
+<text x="556.0" y="231" fill="#111317" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">Confirm</text>
+<text x="556.0" y="250" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="400" text-anchor="middle">Waits up to 7 days for the user</text>
+<text x="556.0" y="267" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="400" text-anchor="middle">Checkpoint in PostgreSQL</text>
+</svg>

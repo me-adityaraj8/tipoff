@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 892" width="400" height="892" role="img" aria-labelledby="architecture-phone-light-title architecture-phone-light-desc">
+<title id="architecture-phone-light-title">Tipoff's architecture</title>
+<desc id="architecture-phone-light-desc">A web app and a background worker share one PostgreSQL database. Browsers use the web app, other AI applications read the database over MCP, and the worker sends alerts by email and Telegram. Both parts use open LLMs on Groq, Langfuse, and the shops and Google.</desc>
+<defs><marker id="architecture-phone-light-arrow" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 9 4 0 8z" fill="#737a82"/></marker></defs>
+<rect x=".5" y=".5" width="399" height="891" rx="12" fill="#f4f5f6" stroke="#e5e7ea"/>
+<rect x="16" y="116" width="368" height="384" rx="10" fill="#ffffff" stroke="#c6cbd1"/>
+<g transform="translate(32 126) scale(.5625)"><rect width="32" height="32" rx="8.5" fill="#131614"/><path d="M6.5 10.5h7v6h7V19" fill="none" stroke="#ffffff" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><circle cx="20.5" cy="23.75" r="2.5" fill="#54e091"/></g>
+<text x="58" y="140" fill="#111317" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="13" font-weight="600" text-anchor="start">Tipoff</text>
+<rect x="16" y="636" width="368" height="240" rx="10" fill="none" stroke="#c6cbd1" stroke-dasharray="4 4"/>
+<text x="32" y="660" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="13" font-weight="600" text-anchor="start">External services</text>
+<path d="M152 72V156" fill="none" stroke="#737a82" stroke-width="1.5" marker-end="url(#architecture-phone-light-arrow)"/>
+<text x="164" y="98" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="500" text-anchor="start">HTTPS</text>
+<path d="M344 72V280" fill="none" stroke="#737a82" stroke-width="1.5" marker-end="url(#architecture-phone-light-arrow)"/>
+<text x="332" y="98" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="500" text-anchor="end">MCP</text>
+<path d="M176 236V280" fill="none" stroke="#737a82" stroke-width="1.5" marker-end="url(#architecture-phone-light-arrow)"/>
+<text x="188" y="262" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="500" text-anchor="start">Watches and chats</text>
+<path d="M176 404V360" fill="none" stroke="#737a82" stroke-width="1.5" marker-end="url(#architecture-phone-light-arrow)"/>
+<text x="188" y="386" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="500" text-anchor="start">Claims due checks</text>
+<path d="M104 484V544" fill="none" stroke="#737a82" stroke-width="1.5" marker-end="url(#architecture-phone-light-arrow)"/>
+<text x="116" y="526" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="500" text-anchor="start">Alerts</text>
+<path d="M320 500V636" fill="none" stroke="#737a82" stroke-width="1.5" marker-end="url(#architecture-phone-light-arrow)"/>
+<rect x="16" y="16" width="176" height="56" rx="8" fill="#ffffff" stroke="#c6cbd1"/>
+<g transform="translate(28 25.0) scale(.8333)" fill="none" stroke="#5a6068" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.75" y="5" width="16.5" height="14" rx="2.5"/><path d="M4 9.5h16M7 7.25h.01M9.5 7.25h.01"/></g>
+<text x="58" y="40" fill="#111317" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="15" font-weight="600" text-anchor="start">Browser</text>
+<text x="58" y="59" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="400" text-anchor="start">Text, link or form</text>
+<rect x="208" y="16" width="176" height="56" rx="8" fill="#ffffff" stroke="#c6cbd1"/>
+<g transform="translate(220 25.0) scale(.8333)" fill="none" stroke="#5a6068" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3.75v4.5M15 3.75v4.5M6.25 8.25h11.5v2.5a5.75 5.75 0 0 1-11.5 0zM12 16.5v3.75"/></g>
+<text x="250" y="40" fill="#111317" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="15" font-weight="600" text-anchor="start">AI applications</text>
+<text x="250" y="59" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="400" text-anchor="start">Read-only questions</text>
+<rect x="32" y="156" width="288" height="80" rx="8" fill="#ffffff" stroke="#c6cbd1"/>
+<g transform="translate(44 168.0) scale(.8333)" fill="none" stroke="#5a6068" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5h12a2 2 0 0 1 2 2v7.25a2 2 0 0 1-2 2h-6.5L7.25 19.75v-3.5H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8.25 9.25h7.5M8.25 12.25h4.5"/></g>
+<text x="74" y="183" fill="#111317" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="15" font-weight="600" text-anchor="start">Web app</text>
+<text x="74" y="202" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="400" text-anchor="start">FastAPI, with plain HTML, CSS and JS</text>
+<text x="74" y="219" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="400" text-anchor="start">Chat agent, a LangGraph graph</text>
+<rect x="32" y="280" width="336" height="80" rx="8" fill="#f3f4f6" stroke="#c6cbd1"/>
+<g transform="translate(44 292.0) scale(.8333)" fill="none" stroke="#5a6068" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6.5" rx="7" ry="2.75"/><path d="M5 6.5v11c0 1.5 3.1 2.75 7 2.75s7-1.25 7-2.75v-11M5 12c0 1.5 3.1 2.75 7 2.75s7-1.25 7-2.75"/></g>
+<text x="74" y="307" fill="#111317" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="15" font-weight="600" text-anchor="start">PostgreSQL</text>
+<text x="74" y="326" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="400" text-anchor="start">Watches, price history, decisions</text>
+<text x="74" y="343" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="400" text-anchor="start">Job queue and chat checkpoints</text>
+<rect x="32" y="404" width="336" height="80" rx="8" fill="#e3f7eb" stroke="#00733e"/>
+<g transform="translate(44 416.0) scale(.8333)" fill="none" stroke="#00733e" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2.05-4.95L19 9.1M19 4.75V9.1h-4.35"/></g>
+<text x="74" y="431" fill="#111317" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="15" font-weight="600" text-anchor="start">Background worker</text>
+<text x="74" y="450" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="400" text-anchor="start">Search, compare, verify, judge, alert</text>
+<text x="74" y="467" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="400" text-anchor="start">LLM judge with read-only tools</text>
+<rect x="16" y="544" width="240" height="56" rx="8" fill="#ffffff" stroke="#c6cbd1"/>
+<g transform="translate(28 553.0) scale(.8333)" fill="none" stroke="#5a6068" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6.25 16.5V11a5.75 5.75 0 0 1 11.5 0v5.5l1.5 1.25H4.75zM10.25 20.5h3.5"/></g>
+<text x="58" y="568" fill="#111317" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="15" font-weight="600" text-anchor="start">Email, Telegram</text>
+<text x="58" y="587" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="400" text-anchor="start">Alerts with evidence</text>
+<rect x="32" y="676" width="336" height="56" rx="8" fill="#ffffff" stroke="#c6cbd1"/>
+<g transform="translate(44 685.0) scale(.8333)" fill="none" stroke="#5a6068" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.25 13.9 10.1 19.75 12 13.9 13.9 12 19.75 10.1 13.9 4.25 12 10.1 10.1z"/></g>
+<text x="74" y="700" fill="#111317" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="15" font-weight="600" text-anchor="start">Open LLMs on Groq</text>
+<text x="74" y="719" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="400" text-anchor="start">gpt-oss-120b and two backup models</text>
+<rect x="32" y="740" width="336" height="56" rx="8" fill="#ffffff" stroke="#c6cbd1"/>
+<g transform="translate(44 749.0) scale(.8333)" fill="none" stroke="#5a6068" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12.5h4l2.75-7 4 13 2.75-6h3.5"/></g>
+<text x="74" y="764" fill="#111317" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="15" font-weight="600" text-anchor="start">Langfuse</text>
+<text x="74" y="783" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="400" text-anchor="start">A trace of every AI run, without its text</text>
+<rect x="32" y="804" width="336" height="56" rx="8" fill="#ffffff" stroke="#c6cbd1"/>
+<g transform="translate(44 813.0) scale(.8333)" fill="none" stroke="#5a6068" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5.75 8.5h12.5l1 11H4.75zM9 11V7.25a3 3 0 0 1 6 0V11"/></g>
+<text x="74" y="828" fill="#111317" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="15" font-weight="600" text-anchor="start">Shops and Google</text>
+<text x="74" y="847" fill="#5a6068" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="400" text-anchor="start">Shopify, seven retailers, SerpApi for trips</text>
+</svg>
