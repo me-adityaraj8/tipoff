@@ -167,7 +167,7 @@ The [evaluation set](evals/listings.toml) contains 36 made-up listings: 13 real 
 - **Method.** Each AI judge was scored once, on 27 December 2026. Results can vary slightly between runs.
 - **Cost.** The multi-agent judge used 88,551 tokens and the single judge 16,343. The one deal that the multi-agent judge missed is too little evidence to call it less accurate.
 - **Scope.** The listings were written by the project's author together with the agent's instructions. They show how Tipoff handles known traps, not how it performs on every real listing.
-- **Chat agent.** It handled 13 of 15 made-up messages correctly in its only full run, which predates the approval step. The cause of both failures has since been fixed, and the two messages pass when run on their own, one of them on a backup model. Six further messages ask why something was not reported. They guided the development of the lookup and have not been scored in a full run yet.
+- **Chat agent.** It handled 13 of 15 made-up messages correctly in its only full run, which predates the approval step. The cause of both failures has since been fixed, and the two messages pass when run on their own, one of them on a backup model. Six further messages ask why something was not reported. On 28 December 2026, gpt-oss-120b answered all six correctly in one run. These messages had guided the development of the lookup.
 
 The rule-based part is free and needs no key. With `--ai` and a free key, the script also scores the AI judges and the chat agent. Both commands need the [development setup](#development).
 
