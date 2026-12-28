@@ -186,7 +186,7 @@ KETTLE = {"words": ["kettle"], "limit": 1000}
 
 
 @pytest.fixture(scope="module")
-def scratch():
+def scratch(_store):  # so that the database it sits next to is there
     settings = Settings(_env_file=None, database_url=f"{SERVER}/{TEST_DB}")
     store = score.ScratchStore(settings)
     yield store
