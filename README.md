@@ -66,13 +66,31 @@ flowchart TD
 
 Plain code decides whatever can be decided exactly: prices, limits, dates and stock. The AI only gets what has to be read. Most checks end before that, so they cost nothing.
 
+### When it needs your yes
+
+If the AI got a pause or a stop wrong, you'd miss deals without noticing. So the chat, a [LangGraph](https://langchain-ai.github.io/langgraph/) graph, stops there and asks you:
+
+```mermaid
+flowchart LR
+    message([Your message]) --> think[Think<br/>the AI picks its next step]
+    think -->|answer| reply([Reply])
+    think -->|tool| check{{Check<br/>does this need a yes?}}
+    check -->|no| act[Act]
+    check -->|yes| confirm[[Confirm<br/>saved in Postgres until you answer]]
+    confirm -->|your yes or no| act
+    act --> think
+```
+
+The question survives a closed page and a restarted server, for up to a week. The AI never gets to answer it, so a listing that tricks the AI can only get a question asked.
+
 ## Engineering highlights
 
 | Part | How it's built |
 |---|---|
-| **Agent loop without a framework** | About 300 lines in [`agent.py`](src/tipoff/agent.py): typed tools, structured answers, a second try after a garbled tool call, a step limit and a daily token limit. The judge runs on it, and the chat uses its parts |
+| **Agent loop without a framework** | Under 400 lines in [`agent.py`](src/tipoff/agent.py): typed tools, structured answers, a second try after a garbled tool call, a step limit and a daily token limit. The judge runs on it, and the chat uses its parts |
 | **A team of agents, with LangGraph** | In [`team.py`](src/tipoff/team.py), a planner decides what to look up, researchers work side by side, a judge decides, and a critic can send an approval back once. `TIPOFF_JUDGE=team` turns it on |
-| **A person decides, with LangGraph checkpoints** | In [`chat_graph.py`](src/tipoff/chat_graph.py), the chat stops with `interrupt()` before it pauses or stops a watch, and saves itself in Postgres. The answer can come days later, after a restart. The yes is a click that never passes through the AI, and it counts once, only for what was shown |
+| **A person decides, with LangGraph checkpoints** | In [`chat_graph.py`](src/tipoff/chat_graph.py), the chat stops with `interrupt()` and saves a checkpoint in Postgres. A yes counts once, and only for exactly what was shown. Shop results are taken out before saving, because Shopify allows keeping prices for only 10 minutes |
+| **Backup models** | Free limits are counted per model. When one is used up or not working, the next takes over, even mid-conversation, and the first gets its turn back when its provider says so |
 | **Every AI run traced, without anyone's words** | With [Langfuse](https://langfuse.com), in [`tracing.py`](src/tipoff/tracing.py): each request, tool, token count and failure. A list of what may leave keeps messages, watches and listings here. Only scoring, where everything is made up, sends the text too |
 | **An MCP server for other AI apps** | In [`mcp_server.py`](src/tipoff/mcp_server.py), four tools let an app such as Cursor ask what Tipoff is watching and why it stayed quiet. They can only read, and Postgres itself refuses anything else |
 | **Built for hostile listings** | Strangers write the listings, and some may try to trick the AI. The judge's tools can only read, and code checks its answer, so it can't approve a price over your limit or change a link |
@@ -200,6 +218,7 @@ The page is plain HTML, CSS and JavaScript, with no build step.
 - **Always know what a ticket costs.** Google's event results don't say, so Tipoff opens the ticket page, and tells you when it can't read a price there. On 25 December 2026, pages from District and AllEvents worked. BookMyShow let Tipoff read some pages, but at times refused one for a big festival.
 - **See every offer.** Shopify's search returns its 20 best matches.
 - **Chart prices from small shops.** Shopify's rules don't allow keeping them. Big shops, pasted links, flights and named hotels get a chart.
-- **Check while your computer is asleep.** It catches up when it wakes. On a server, it never sleeps.
+- **Check to the minute on free hosting.** A timer wakes the hosted page every 2 hours, so a check there can be up to 2 hours late.
+- **Check while your computer is asleep.** It catches up when it wakes. On a server that's always on, this doesn't happen.
 
 </details>
