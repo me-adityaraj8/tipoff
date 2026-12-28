@@ -1,47 +1,86 @@
-# Put Tipoff on the internet
+# Hosting guide
 
-Either you use it alone, behind one password, or people [sign up](#let-people-sign-up). On a server or a host that runs containers, set these two:
+This guide describes how to make a copy of Tipoff available on the internet, using only free plans. For use on a single computer, the [Docker setup in the README](../README.md#run-tipoff-with-docker) is sufficient.
 
-| | |
+A hosted copy is either private or public:
+
+| | Private copy | Public copy |
+|---|---|---|
+| **Access** | One password | Sign-up with an email address and a password |
+| **Users** | One person, with up to 25 watches | Up to 100 people, with up to 10 watches each |
+| **Alerts** | On the page, on Telegram or by email | On the page or by email |
+| **Setup** | [Deploy on free plans](#deploy-on-free-plans) | The same, followed by [Enable sign-up](#enable-sign-up) |
+
+Visitors who have not signed in see only the public pages, such as the introduction. With a public address but neither a password nor accounts, Tipoff refuses to start.
+
+## Deploy on free plans
+
+| Service | Role |
 |---|---|
-| `TIPOFF_ADDRESS` | Where people reach it, such as `https://tipoff.example.com`. It has to be https |
-| `TIPOFF_PASSWORD` | At least 12 characters |
+| [Render](https://render.com) | Runs the web app, which also checks prices while it is awake |
+| [Neon](https://neon.com) | Hosts the PostgreSQL database |
+| [GitHub Actions](https://github.com/features/actions) | Runs additional rounds of checks, even while the web app sleeps |
 
-Visitors see a page about Tipoff. Everything else is behind the password.
+### Prerequisites
 
-With an address but neither a password nor accounts, it refuses to start. A host with one container can run both parts in it: `tipoff all`. One without a database next to it also needs `TIPOFF_DATABASE_URL`.
+- Accounts at GitHub, Render and Neon.
+- A fork of this repository, with workflows enabled on its **Actions** tab. GitHub disables scheduled workflows in a fork, so **Check prices** has to be enabled separately.
+- A local clone of the fork and the [GitHub CLI](https://cli.github.com), signed in. All commands in this guide are run inside the clone. The first one selects the fork:
 
-## For free
+  ```bash
+  gh repo set-default
+  ```
 
-The page runs on [Render](https://render.com), the database on [Neon](https://neon.com), and GitHub does the checks. It's asked to start a round every 30 minutes, but skips most of them, so checks can be many hours late. [A free timer](#check-on-time) fixes that. Render's free plan sleeps after 15 quiet minutes, and the next visitor can get a 502 error while it wakes up. The [front page](#a-front-page-that-never-sleeps) hides that. The checks don't need Render.
+### Steps
 
-1. **Neon:** make a project, near Singapore if you can, and copy its connection string. It's a password, so don't share it.
-2. **GitHub:** save it for the scheduled checks. This asks for it without showing it:
+1. **Create the database.** Create a project on Neon in the region closest to Singapore, where the web app will run, and copy its connection string. The string contains a password and must be kept secret.
+2. **Connect GitHub to the database.** The command asks for the connection string without displaying it:
 
    ```bash
    gh secret set TIPOFF_DATABASE_URL
    ```
 
-3. **Render:** choose New, then Blueprint, and pick this repository. [render.yaml](../render.yaml) has the rest. Paste the same connection string, and think of a password.
-4. **Start the first round** instead of waiting for it:
+3. **Create the web app.** On Render, choose **New**, then **Blueprint**, and select the fork. Enter the same connection string and a password of at least 12 characters. [`render.yaml`](../render.yaml) contains all other settings.
+4. **Start the first round of checks:**
 
    ```bash
    gh workflow run checks.yml
    ```
 
-Keys for the AI, SerpApi and Telegram go in both places: as secrets on GitHub, and under Environment on Render. In a public repository, GitHub stops the schedule after 60 days without a change.
+Render displays the address of the web app. The following sections are optional.
 
-## Turn on the AI, and a record of what it does
+Both the web app and GitHub Actions check prices. Every additional key, such as those for SerpApi and Telegram, is therefore needed in two places: under **Environment** on Render and as a secret on GitHub.
 
-Both are free and optional. The page answers the chat and GitHub judges the deals, so each key goes in both places.
+### Limits of the free plans
 
-1. **The AI:** make a key at [Groq](https://console.groq.com/keys). In Render, add it under Environment as `TIPOFF_AI_KEY`. For GitHub:
+| Service | Limit | Effect |
+|---|---|---|
+| Render | The web app sleeps after 15 minutes without traffic and needs about a minute to start | The next visitor can receive a 502 error. A [front page](#add-a-front-page-that-is-always-available) avoids this |
+| GitHub Actions | Scheduled rounds are often skipped. In a public repository, the schedule stops after 60 days without activity | Checks can be many hours late. A [timer](#keep-checks-on-schedule) avoids this |
+| Neon | 100 compute hours (CU-hours) a month | Once they are used up, Tipoff stops until the next month |
+
+## Keep checks on schedule
+
+While the web app is awake, it runs all checks that are due. A timer that opens it regularly is therefore more reliable than GitHub's schedule. [cron-job.org](https://cron-job.org) provides one free of charge:
+
+1. Create an account and a cron job with the address of the web app on Render.
+2. Choose a custom schedule: every second hour, at minutes 11 and 14. The crontab expression is `11,14 */2 * * *`.
+
+Two visits are necessary because Render needs about a minute to start, while the timer waits for only 30 seconds. The first visit wakes the web app and usually fails. The second receives an answer. Without it, cron-job.org would disable the job after more than 25 consecutive failures.
+
+A shorter interval is not recommended. Each pair of visits keeps the database active for about 23 minutes, which adds up to about 35 of Neon's 100 free CU-hours a month. Visits every hour would use about 70, and a web app that never sleeps would exceed the limit.
+
+## Turn on the AI and tracing
+
+Both features are free. The web app answers the chat, and GitHub Actions also judges listings, so each key is needed in both places.
+
+1. **AI.** Create a key at [Groq](https://console.groq.com/keys). On Render, add it under **Environment** as `TIPOFF_AI_KEY`. On GitHub, save it as a secret:
 
    ```bash
    gh secret set TIPOFF_AI_KEY
    ```
 
-2. **The record:** make a project at [Langfuse](https://cloud.langfuse.com), in the EU region, and copy its two keys. In Render, add them as `TIPOFF_LANGFUSE_PUBLIC_KEY` and `TIPOFF_LANGFUSE_SECRET_KEY`. For GitHub:
+2. **Tracing.** Create a project at [Langfuse](https://cloud.langfuse.com) in the EU region and copy its two keys. On Render, add them as `TIPOFF_LANGFUSE_PUBLIC_KEY` and `TIPOFF_LANGFUSE_SECRET_KEY`. On GitHub, save them as secrets:
 
    ```bash
    gh secret set TIPOFF_LANGFUSE_PUBLIC_KEY
@@ -51,65 +90,42 @@ Both are free and optional. The page answers the chat and GitHub judges the deal
    gh secret set TIPOFF_LANGFUSE_SECRET_KEY
    ```
 
-Langfuse gets the steps, times and tokens of each run, but nothing that people write.
+Langfuse receives the steps, duration, tokens and failures of each AI run, but none of the text.
 
-## Ask a hosted Tipoff from another AI app
+## Add a front page that is always available
 
-The README shows how to connect an app over MCP. To let it read the hosted data, put these two in a file called `.env.live`, next to `.env`. Git ignores it, because the address contains a password.
+GitHub Pages can serve Tipoff's introduction even while the web app sleeps. This front page wakes the web app in the background, and a click on **Get started** or **Sign in** waits until it is ready.
 
-```
-TIPOFF_DATABASE_URL=
-TIPOFF_OWNER_EMAIL=
-```
+1. Save the address of the web app on Render as a variable:
 
-The first is the connection string from Neon. The second is the address you sign in with, so that only your own watches are shown. Then tell the app to use that file:
+   ```bash
+   gh variable set TIPOFF_ADDRESS
+   ```
 
-```json
-"args": ["--directory", "/path/to/tipoff", "run", "--env-file", ".env.live", "tipoff", "mcp"]
-```
+2. On GitHub, open **Settings**, then **Pages**, and choose **GitHub Actions** as the source.
+3. Build the page:
 
-Don't put these in `.env`. The copy of Tipoff on your computer would then check prices for the hosted one too.
+   ```bash
+   gh workflow run front.yml
+   ```
 
-## A front page that never sleeps
+The address of the front page is the one to share, because the address on Render can still show an error while the web app starts. [`front.yml`](../.github/workflows/front.yml) rebuilds the page whenever its files change.
 
-GitHub Pages can show the landing page, even while Render sleeps. The page wakes Tipoff in the background, and a click on "Get started" waits until it's up. Share this page's address, not Render's. Opening Render's own address can still show the error.
+## Enable sign-up
 
-```bash
-gh variable set TIPOFF_ADDRESS
-```
+With accounts, each user has watches, alerts and a chat that nobody else can see. Tipoff sends every new user a link to choose a password, so it needs a way to send email. Free hosts often block mail servers. This setup therefore uses [Brevo](https://www.brevo.com), whose free plan sends 300 emails a day.
 
-Then, on GitHub, open Settings, Pages, and choose "GitHub Actions" as the source. [front.yml](../.github/workflows/front.yml) builds the page from the same files whenever they change. To start it by hand:
+1. **Brevo.** Create an account, add the address that emails should come from as a sender, and create an API key. The option to block unknown IP addresses has to remain off, because the addresses of Render and GitHub change. A key that is not used for 90 days expires.
+2. **Render.** Under **Environment**, add four settings. `TIPOFF_PASSWORD` then has no effect.
 
-```bash
-gh workflow run front.yml
-```
-
-## Check on time
-
-Whenever the page is awake, it also does the checks that are due. So a timer that visits it does what GitHub's schedule doesn't do reliably. [cron-job.org](https://cron-job.org) is free:
-
-1. Make an account there, and a cronjob with the address of your page on Render.
-2. Choose a custom schedule: every 2nd hour, at minutes 11 and 14. As a crontab, that's `11,14 */2 * * *`.
-
-It takes two visits because Render needs about a minute to wake up, and the timer gives up after 30 seconds. The first visit wakes the page and usually fails. The second gets an answer. That matters because the timer switches itself off after more than 25 failures in a row.
-
-Don't visit much more often. Each time, Tipoff keeps the database awake for about 23 minutes, which comes to about 35 of Neon's 100 free hours a month. Every hour would take about 70, and a page that never sleeps more than there are. When they're used up, Tipoff stops until the next month.
-
-## Let people sign up
-
-Everyone signs up with their email address and a password, and gets watches, alerts and a chat that nobody else can see. Tipoff emails them a link to choose the password, so it needs a way to send email. Free hosts often block mail servers, so this uses [Brevo](https://www.brevo.com), whose free plan sends 300 emails a day.
-
-1. **Brevo:** make an account, add the address your emails should come from as a sender, and create an API key.
-2. **Render:** under Environment, add these four. `TIPOFF_PASSWORD` no longer does anything.
-
-   | | |
+   | Setting | Value |
    |---|---|
    | `TIPOFF_ACCOUNTS` | `true` |
-   | `TIPOFF_BREVO_KEY` | The key |
-   | `TIPOFF_EMAIL_FROM` | The sender's address |
-   | `TIPOFF_OWNER_EMAIL` | Your own address. When you sign up with it, the watches from before become yours |
+   | `TIPOFF_BREVO_KEY` | The API key |
+   | `TIPOFF_EMAIL_FROM` | The address of the sender |
+   | `TIPOFF_OWNER_EMAIL` | The operator's own email address. The account with this address receives the watches that existed before |
 
-3. **GitHub:** the checks send the alerts, so they need the same things:
+3. **GitHub.** Scheduled checks also send alerts, so they need the same information:
 
    ```bash
    gh secret set TIPOFF_BREVO_KEY
@@ -127,4 +143,36 @@ Everyone signs up with their email address and a password, and gets watches, ale
    gh variable set TIPOFF_ACCOUNTS --body true
    ```
 
-There's room for 100 people with 10 watches each. `TIPOFF_MOST_PEOPLE` changes the first number. Limits on the AI and on SerpApi count for everyone together. The page at `/privacy` names the services above, so change it if you use others.
+`TIPOFF_MOST_PEOPLE` changes the limit of 100 people. The limits of the AI and of SerpApi apply to all users together. The page at `/privacy` names the services in this guide and has to be adapted if others are used.
+
+## Connect an AI application to a hosted copy
+
+The README explains how to [connect an AI application](../README.md#connect-an-ai-application) over MCP. To read the data of a hosted copy instead, create a file named `.env.live` next to `.env` with two settings:
+
+```
+TIPOFF_DATABASE_URL=
+TIPOFF_OWNER_EMAIL=
+```
+
+The first is the connection string from Neon. The second is the email address used to sign in, which limits the answers to the watches of that account. On a private copy, it stays empty. Git ignores the file, because the connection string contains a password.
+
+The application's MCP settings then have to name the file:
+
+```json
+"args": ["--directory", "/path/to/tipoff", "run", "--env-file", ".env.live", "tipoff", "mcp"]
+```
+
+These settings do not belong in `.env`. The local copy of Tipoff would otherwise run the checks of the hosted one as well.
+
+## Use another host
+
+Tipoff runs on any host for containers. The [`Dockerfile`](../Dockerfile) starts the web app and the worker together in one container. The commands `page` and `worker` run them separately.
+
+| Setting | Value |
+|---|---|
+| `TIPOFF_ADDRESS` | The public address, such as `https://tipoff.example.com`. It must use HTTPS |
+| `TIPOFF_PASSWORD` | At least 12 characters, unless sign-up is enabled |
+| `TIPOFF_DATABASE_URL` | The connection string of a PostgreSQL database |
+| `TIPOFF_HOST` | `0.0.0.0`, so that the web app can be reached from outside its container |
+
+The web app listens on port 8321. On a server with Docker, [`compose.yaml`](../compose.yaml) includes the database, so that only the first two settings are needed in `.env`. The web app then accepts connections only from the server itself. A reverse proxy with HTTPS has to forward requests to it and keep the original `Host` header, because Tipoff only answers requests for its own address.

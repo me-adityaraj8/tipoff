@@ -233,7 +233,7 @@ Any application that supports the Model Context Protocol can answer questions fr
 }
 ```
 
-The server runs locally, opens no port and cannot change anything. The connected application's AI can read the watches and what was found. The hosting guide explains how to [connect to a hosted copy](docs/hosting.md#ask-a-hosted-tipoff-from-another-ai-app).
+The server runs locally, opens no port and cannot change anything. The connected application's AI can read the watches and what was found. The hosting guide explains how to [connect to a hosted copy](docs/hosting.md#connect-an-ai-application-to-a-hosted-copy).
 
 ## Deployment
 

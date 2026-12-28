@@ -2,7 +2,7 @@ name: Check prices
 
 # One round of checks, for when Tipoff runs on a host that sleeps. It needs the database's address:
 #   gh secret set TIPOFF_DATABASE_URL
-# When people can sign up, it also needs what the README lists under "Let people sign up".
+# When people can sign up, it also needs what docs/hosting.md lists under "Enable sign-up".
 on:
   schedule:
     # GitHub skips most of these when it is busy, so ask often. A round only checks the watches that are due.
