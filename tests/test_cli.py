@@ -169,8 +169,8 @@ def test_old_shop_details_are_wiped_in_the_background(program, store, sql):
     worker.wait_for(lambda: store.recent_alerts()[0]["items"][0]["price"] is None)
 
 
-@pytest.mark.parametrize(("key", "left"), [("", 1), ("made-up", 0)])
-def test_turning_on_the_ai_gives_it_a_look_at_what_the_rules_turned_down(program, store, key, left):
+@pytest.mark.parametrize(("key", "to_judge"), [("", []), ("made-up", [listing()])])
+def test_turning_on_the_ai_gives_it_a_look_at_what_the_rules_turned_down(program, store, key, to_judge):
     watch = store.add_watch(described())
     store.finish_check(
         store.take_next_check(), [Decision(listing(), False, "It looks like a case.", "rules")]
@@ -178,7 +178,9 @@ def test_turning_on_the_ai_gives_it_a_look_at_what_the_rules_turned_down(program
     tipoff = program(TIPOFF_AI_KEY=key, TIPOFF_AI_TOKENS_PER_DAY="0")
     tipoff.wait_for(lambda: tipoff.call("GET", "/api/state"))
 
-    assert len(store.recent_decisions(watch.id)) == left
+    assert store.not_yet_judged(watch.id, [listing()]) == to_judge
+    [turned_down] = tipoff.call("GET", f"/api/watches/{watch.id}")["decisions"]
+    assert turned_down["reason"] == "It looks like a case."  # until it's judged again
 
 
 def test_without_its_database_it_says_how_to_start_it(program):

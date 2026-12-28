@@ -216,6 +216,27 @@ def test_what_the_simple_rules_turned_down_can_be_judged_again(store):
     assert [item.id for item in left] == ["a"]
 
 
+def test_a_reason_stays_until_the_listing_is_judged_again(store):
+    watch = store.add_watch(described())
+    store.finish_check(store.take_next_check(), [replace(bad(), reason="It's sold out.", judged_by="rules")])
+    store.reopen_what_rules_turned_down()  # as every start with an AI key does
+    assert [d["reason"] for d in store.recent_decisions(watch.id)] == ["It's sold out."]
+
+    store.check_now(watch.id)
+    store.finish_check(store.take_next_check(), [replace(bad(), reason="It's a case.")])
+    assert [d["reason"] for d in store.recent_decisions(watch.id)] == ["It's a case."]
+
+
+def test_an_alert_stays_when_its_listing_is_judged_again(store):
+    watch = store.add_watch(described())
+    store.finish_check(store.take_next_check(), [good()])
+    store.check_now(watch.id)
+    store.finish_check(store.take_next_check(), [bad()])
+
+    assert [d["good"] for d in store.recent_decisions(watch.id)] == [False, True]
+    assert len(store.recent_alerts()[0]["items"]) == 1
+
+
 def test_verdicts_from_before_the_shops_were_checked_are_made_again(store, sql):
     watch = store.add_watch(described())
     store.finish_check(store.take_next_check(), [good()])
@@ -423,6 +444,14 @@ def test_recent_decisions_show_the_newest_first_with_reasons(store):
 
     assert [d["reason"] for d in store.recent_decisions(watch.id)] == ["It's a case.", "Wrong model."]
     assert len(store.recent_decisions(watch.id, limit=1)) == 1
+
+
+def test_the_cheapest_listing_of_a_check_is_the_last_to_be_left_out(store):
+    watch = store.add_watch(described())
+    prices = [52_000_00, 4_199_00, 91_000_00]
+    store.finish_check(store.take_next_check(), [bad(id=str(price), price=price) for price in prices])
+
+    assert [d["price"] for d in store.recent_decisions(watch.id, limit=2)] == [4_199_00, 52_000_00]
 
 
 @pytest.mark.parametrize("busy", [1, 6], ids=["one connection", "after a busy moment"])

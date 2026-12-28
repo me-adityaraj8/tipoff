@@ -364,7 +364,7 @@ def create_app(
         mine.get_watch(watch_id)  # refuses someone else's, and has to come first
         prices = mine.price_history(watch_id)
         return {
-            "decisions": mine.recent_decisions(watch_id, limit=20),
+            "decisions": mine.recent_decisions(watch_id),
             "prices": prices,
             "usual": usual_price(prices),
             "lowest": lowest_price(prices),

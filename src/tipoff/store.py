@@ -382,9 +382,15 @@ class Store:
             ).fetchall()
 
     def reopen_what_rules_turned_down(self) -> None:
-        """Once the AI is on, it should look at these too. You've already heard about the good ones."""
+        """Once the AI is on, it should look at these too. You've already heard about the good ones.
+
+        This runs at every start, so it only makes them look long gone. The reasons stay for whoever asks why.
+        """
         with self.pool.connection() as conn:
-            conn.execute("DELETE FROM decisions WHERE judged_by = 'rules' AND NOT good")
+            conn.execute(
+                "UPDATE decisions SET last_seen_at = 'epoch' "
+                "WHERE judged_by = 'rules' AND NOT good AND last_seen_at > 'epoch'"
+            )
 
     def minutes_late(self) -> float:
         """How long the most overdue check has waited. If this keeps growing, no worker is running."""
@@ -535,13 +541,18 @@ class Store:
                 {"me": self.person},
             )
 
-    def recent_decisions(self, watch_id: int, limit: int = 10) -> list[dict]:
-        """What the judge said lately, newest first. This answers "why haven't I heard anything?"."""
+    def recent_decisions(self, watch_id: int, limit: int = 20, good: bool | None = None) -> list[dict]:
+        """What the judge said lately, or only what it approved or turned down.
+
+        The latest check comes first, and its cheapest listing before the others: people ask about those most.
+        """
         with self.pool.connection() as conn:
             return conn.execute(
                 "SELECT id, good, reason, check_first, evidence, judged_by, source, title, seller, price, "
-                "currency, url, decided_at FROM decisions WHERE watch_id = %s ORDER BY id DESC LIMIT %s",
-                [watch_id, limit],
+                "currency, url, decided_at FROM decisions "
+                "WHERE watch_id = %(watch)s AND (%(good)s::boolean IS NULL OR good = %(good)s) "
+                "ORDER BY decided_at DESC, id LIMIT %(limit)s",
+                {"watch": watch_id, "good": good, "limit": limit},
             ).fetchall()
 
     def turned_down(self, limit: int = 60) -> list[dict]:
@@ -841,6 +852,11 @@ def _save_decisions(conn, watch: Watch, decisions: list[Decision]) -> None:
                     "INSERT INTO deliveries (alert_id, channel) VALUES (%s, %s)", [alert_id, channel]
                 )
 
+    # A listing that's judged again at the same price has one reason to be turned down: the latest.
+    conn.execute(
+        "DELETE FROM decisions WHERE watch_id = %s AND NOT good AND fingerprint = ANY(%s)",
+        [watch.id, [d.listing.fingerprint for d in decisions]],
+    )
     for d in sorted(decisions, key=lambda d: d.listing.price or TOO_EXPENSIVE):
         item = d.listing
         values = {

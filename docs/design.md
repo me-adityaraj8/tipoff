@@ -81,6 +81,7 @@ The tables state what each decision achieves, what it costs and when it should b
 | Code compares prices, and the AI judges listings | Few AI requests are needed, and the part done by code is repeatable | Two parts have to be understood instead of one | The price filter misses more than one in ten real deals |
 | PostgreSQL also serves as the job queue | No additional service is required, and a check and its alert are saved together | Throughput is lower than with a dedicated queue | Checks run more than five minutes late with ten workers |
 | The web app and the worker are separate programs that share the database | Checks continue while the web app is closed, restarting or broken | Two containers have to be inspected when something fails | A host runs only one container. The command `tipoff all` then combines both parts |
+| Every rejection is kept with its reason until the same listing is judged again | The page and the chat can explain a decision days later | The table grows by one row for each rejected listing and price | The table approaches the storage limit of the free database |
 | All four kinds of watch share one table | The queue, alerts, chat and page support every kind without duplicated code | Some columns stay empty, such as the route of a phone | A fifth kind needs columns that no other kind uses |
 
 ### Data sources
