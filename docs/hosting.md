@@ -66,7 +66,7 @@ While the web app is awake, it runs all checks that are due. A timer that opens 
 1. Create an account and a cron job with the address of the web app on Render.
 2. Choose a custom schedule: every second hour, at minutes 11 and 14. The crontab expression is `11,14 */2 * * *`.
 
-Two visits are necessary because Render needs about a minute to start, while the timer waits for only 30 seconds. The first visit wakes the web app and usually fails. The second receives an answer. Without it, cron-job.org would disable the job after more than 25 consecutive failures.
+Two visits are necessary because Render can need about a minute to start, while the timer waits for only 30 seconds. The first visit wakes the web app and may fail. The second receives an answer, which keeps the timer running: cron-job.org disables a job after more than 25 consecutive failures.
 
 A shorter interval is not recommended. Each pair of visits keeps the database active for about 23 minutes, which adds up to about 35 of Neon's 100 free CU-hours a month. Visits every hour would use about 70, and a web app that never sleeps would exceed the limit.
 
