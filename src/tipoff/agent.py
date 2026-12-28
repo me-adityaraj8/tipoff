@@ -60,8 +60,11 @@ class Tool:
 
     @property
     def definition(self) -> dict:
-        about = {"name": self.name, "description": self.description, "strict": True}
-        return {"type": "function", "function": about | {"parameters": schema_of(self.input)}}
+        """An input that has a default may be left out. Without any of those, the form is strict."""
+        schema = schema_of(self.input)
+        required = [name for name, field in self.input.model_fields.items() if field.is_required()]
+        about = {"name": self.name, "description": self.description, "strict": schema["required"] == required}
+        return {"type": "function", "function": about | {"parameters": schema | {"required": required}}}
 
 
 @dataclass(frozen=True)
@@ -160,13 +163,15 @@ class AI:
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
         raise AgentError("That took too many steps, so I stopped.")
 
-    def ask(self, purpose, messages, tools, answer_as, trace) -> ChatCompletion:
-        """One question to the AI, within the daily limit."""
+    def ask(self, purpose, messages, tools, answer_as, trace, must_use: str | None = None) -> ChatCompletion:
+        """One question to the AI, within the daily limit. `must_use` names a tool that it has to use now."""
         import openai
 
         request: dict[str, Any] = {"max_completion_tokens": MAX_TOKENS, "messages": messages}
         if tools:
             request["tools"] = [tool.definition for tool in tools]
+        if must_use:
+            request["tool_choice"] = {"type": "function", "function": {"name": must_use}}
         if answer_as:
             form = {"name": answer_as.__name__, "strict": True, "schema": schema_of(answer_as)}
             request["response_format"] = {"type": "json_schema", "json_schema": form}

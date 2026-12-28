@@ -541,7 +541,7 @@ class Store:
                 {"me": self.person},
             )
 
-    def recent_decisions(self, watch_id: int, limit: int = 20, good: bool | None = None) -> list[dict]:
+    def recent_decisions(self, watch_id: int, limit: int | None = 20, good: bool | None = None) -> list[dict]:
         """What the judge said lately, or only what it approved or turned down.
 
         The latest check comes first, and its cheapest listing before the others: people ask about those most.

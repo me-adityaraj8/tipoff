@@ -197,11 +197,22 @@ def test_changing_a_watch_that_does_not_exist_is_explained(chat, pretend):
     assert "999" in result
 
 
+def look(watch, price=None, shop=None):
+    return uses("explain_watch", watch=watch.id, price=price, shop=shop)
+
+
+def explained(chat, pretend, watch, price=None, shop=None) -> dict:
+    """What the AI is told about a watch when it looks."""
+    pretend.will(look(watch, price, shop), says("That's why."))
+    say(chat, "Why?")
+    return json.loads(pretend.tool_results()[-1])
+
+
 def test_it_can_explain_why_a_watch_is_quiet(chat, pretend, store):
     watch = store.add_watch(described())
     turned_down = Decision(listing(price=4_999_00), False, "That's a monthly payment.", "rules")
     store.finish_check(store.take_next_check(), [turned_down])
-    pretend.will(uses("explain_watch", watch=watch.id), says("I only saw a monthly payment."))
+    pretend.will(look(watch), says("I only saw a monthly payment."))
     say(chat, "Why haven't you told me anything?")
 
     [result] = pretend.tool_results()
@@ -209,14 +220,241 @@ def test_it_can_explain_why_a_watch_is_quiet(chat, pretend, store):
     assert "just now" in result
 
 
+@pytest.mark.parametrize(
+    "asked",
+    ["Why didn't you tell me about the cheap one?", "how come it's so quiet", "sasta wala kyu nahi bataya"],
+)
+def test_nobody_is_told_why_before_it_has_looked(chat, pretend, store, asked):
+    watch = store.add_watch(described())
+    pretend.will(look(watch), says("It was a case."))
+    say(chat, asked)
+
+    first, second = pretend.requests
+    assert first["tool_choice"] == {"type": "function", "function": {"name": "explain_watch"}}
+    assert "tool_choice" not in second  # now it knows, so it may answer
+
+
+@pytest.mark.parametrize(
+    ("asked", "watches"),
+    [("Why is the sky blue?", 0), ("Stop the iPhone one", 1), ("What have you found?", 1)],
+)
+def test_otherwise_it_decides_for_itself_what_to_do(chat, pretend, store, asked, watches):
+    for _ in range(watches):
+        store.add_watch(described())
+    pretend.will(says("Well."))
+    say(chat, asked)
+
+    assert "tool_choice" not in pretend.requests[0]
+
+
+def test_an_explanation_says_which_listing_it_is_about(chat, pretend, store):
+    watch = store.add_watch(described())
+    cheap = Decision(listing(id="1", price=4_199_00, seller="Pay Easy"), False, "It says “emi”.", "rules")
+    fake = Decision(listing(id="2", price=52_000_00, seller="Mega Deals"), False, "Its shop is new.", "rules")
+    store.finish_check(store.take_next_check(), [cheap, fake])
+
+    seen = explained(chat, pretend, watch)["turned down lately"]
+    assert [(one["price"], one["shop"], one["reason"]) for one in seen] == [
+        ("₹4,199", "Pay Easy", "It says “emi”."),
+        ("₹52,000", "Mega Deals", "Its shop is new."),
+    ]
+
+
+def test_an_explanation_has_all_that_one_check_turns_down_and_earlier_alerts(chat, pretend, store):
+    watch = store.add_watch(described())
+    store.finish_check(store.take_next_check(), [Decision(listing(), True, "A real one.", "rules")])
+    store.check_now(watch.id)
+    many = [Decision(listing(id=str(n), price=n * 1_000_00), False, "A case.", "rules") for n in range(1, 21)]
+    store.finish_check(store.take_next_check(), many)
+
+    seen = explained(chat, pretend, watch)
+    assert [one["price"] for one in seen["turned down lately"]][::19] == ["₹1,000", "₹20,000"]
+    assert [one["reason"] for one in seen["alerts sent lately"]] == ["A real one."]
+    assert seen["alerts sent lately"][0]["alert sent"] == "just now"
+    assert seen["turned down lately"][0]["turned down"] == "just now"
+
+
+def test_an_explanation_says_what_may_no_longer_be_kept(chat, pretend, store, sql):
+    watch = store.add_watch(described())
+    store.finish_check(store.take_next_check(), [Decision(listing(), False, "It's a case.", "rules")])
+    sql("UPDATE decisions SET decided_at = now() - interval '25 hours'")
+    store.wipe_expired_details()
+
+    [seen] = explained(chat, pretend, watch)["turned down lately"]
+    assert (seen["title"], seen["price"]) == ("no longer kept", "no longer kept")
+    assert (seen["shop"], seen["reason"]) == ("shop.example", "It's a case.")
+
+
+THREE = [
+    Decision(listing(id="1", price=4_199_00, seller="Pay Easy"), False, "It says “emi”.", "rules"),
+    Decision(listing(id="2", price=52_000_00, seller="Mega Deals"), False, "Its shop is new.", "rules"),
+    Decision(listing(id="3", price=97_490_00, seller="Lantern Mobiles"), True, "A real one.", "rules"),
+]
+NO_RECORD = "There's no record of a listing"
+
+
+@pytest.mark.parametrize(
+    ("price", "shop", "reasons"),
+    [
+        (4_199, None, ["It says “emi”."]),
+        (52_500, None, ["Its shop is new."]),  # people round
+        (None, "megadeals", ["Its shop is new."]),
+        (52_000, "Some other shop", ["Its shop is new."]),
+        (60_000, "Mega Deals", ["Its shop is new."]),
+        (97_490, None, ["A real one."]),
+    ],
+)
+def test_code_finds_the_listing_that_someone_asks_about(chat, pretend, store, price, shop, reasons):
+    watch = store.add_watch(described())
+    store.finish_check(store.take_next_check(), THREE)
+
+    asked = explained(chat, pretend, watch, price, shop)["the one they ask about"]
+    assert [one["reason"] for one in asked] == reasons
+
+
+@pytest.mark.parametrize(
+    ("price", "shop", "answer"),
+    [
+        (75_000, "Phone Palace", f"{NO_RECORD} for ₹75,000 at Phone Palace, so"),
+        (75_000, None, f"{NO_RECORD} for ₹75,000, so"),
+        (None, "Phone Palace", f"{NO_RECORD} at Phone Palace. Only what fits"),
+        (1_20_000, None, "It's over the limit of ₹1,00,000."),
+        (1_20_000, "Mega Deals", "It's over the limit of ₹1,00,000."),
+    ],
+)
+def test_code_says_when_there_is_no_such_listing(chat, pretend, store, price, shop, answer):
+    watch = store.add_watch(described())
+    store.finish_check(store.take_next_check(), THREE)
+
+    assert explained(chat, pretend, watch, price, shop)["the one they ask about"].startswith(answer)
+
+
+def test_without_prices_code_says_which_listings_it_could_be(chat, pretend, store, sql):
+    watch = store.add_watch(described())
+    store.finish_check(store.take_next_check(), THREE)
+    sql("UPDATE decisions SET decided_at = now() - interval '11 minutes'")
+    store.wipe_expired_details()
+
+    told = explained(chat, pretend, watch, 52_000)
+    assert told["the one they ask about"].startswith("It can't be told which one that was")
+    assert len(told["one of these, nobody knows which"]) == 3
+    [same_shop] = explained(chat, pretend, watch, 52_000, "Mega Deals")["the one they ask about"]
+    assert same_shop["reason"] == "Its shop is new."
+    assert explained(chat, pretend, watch, 52_000, "Phone Palace")["the one they ask about"].startswith(
+        NO_RECORD
+    )
+
+
+def test_after_a_day_only_the_link_tells_which_shop_it_was(chat, pretend, store, sql):
+    watch = store.add_watch(described())
+    links = ["https://megadeals.example/1", "https://payeasy.example/2"]
+    judged = [
+        Decision(listing(id=link, url=link, seller="Any name"), False, f"Reason {n}.", "rules")
+        for n, link in enumerate(links, start=1)
+    ]
+    store.finish_check(store.take_next_check(), judged)
+    sql("UPDATE decisions SET decided_at = now() - interval '25 hours'")
+    store.wipe_expired_details()
+
+    [asked] = explained(chat, pretend, watch, shop="Mega Deals")["the one they ask about"]
+    assert asked["reason"] == "Reason 1."
+    # The shop may have used another name for its site
+    assert len(explained(chat, pretend, watch, shop="Phone Palace")["one of these, nobody knows which"]) == 2
+
+
+@pytest.mark.parametrize(
+    ("price", "available", "reason"),
+    [(1_19_900_00, True, "It's over the limit of ₹1,00,000."), (90_000_00, False, "It's sold out there.")],
+)
+def test_the_page_of_a_big_shop_counts_as_seen(chat, pretend, store, price, available, reason):
+    watch = store.add_watch(described())
+    page = listing(source="shop", seller="Croma", price=price, available=available)
+    store.finish_check(store.take_next_check(), [], pages=[page])
+
+    [asked] = explained(chat, pretend, watch, shop="croma")["the one they ask about"]
+    assert (asked["shop"], asked["reason"]) == ("Croma", reason)
+
+
+@pytest.fixture
+def two(store):
+    """Two watches, of which only the iPhone's has found something."""
+    iphone = store.add_watch(described())
+    sony = store.add_watch(described(title="Sony WH-1000XM6", query="Sony WH-1000XM6"))
+    store.finish_check(store.take_next_check(), THREE)
+    return iphone, sony
+
+
+def test_a_general_question_may_be_about_every_watch(chat, pretend, store, two):
+    """The page itself suggests asking why nothing was heard. The AI then looks at one watch only."""
+    iphone, sony = two
+    store.change_watch(sony.id, status="paused")
+
+    [other] = explained(chat, pretend, iphone)["their other watches"]
+    assert (other["watch"], other["last check"]) == (sony.title, "none yet")
+    assert other["next check"] == "none, because it's paused"
+
+    [other] = explained(chat, pretend, sony)["their other watches"]
+    [turned_down], [alert] = other["turned down lately"], other["alerts sent lately"]  # one of each is enough
+    assert (turned_down["reason"], alert["reason"]) == ("It says “emi”.", "A real one.")
+
+
+def test_a_listing_is_found_in_whichever_watch_it_is(chat, pretend, store, sql, two):
+    iphone, sony = two
+
+    [told] = explained(chat, pretend, sony, 52_000)
+    assert (told["watch"], told["the one they ask about"][0]["reason"]) == (iphone.title, "Its shop is new.")
+    for nowhere in (75_000, 1_20_000):
+        assert explained(chat, pretend, sony, nowhere)["watch"] == sony.title
+
+    sql("UPDATE decisions SET decided_at = now() - interval '11 minutes'")
+    store.wipe_expired_details()
+    [told] = explained(chat, pretend, sony, 52_000)
+    assert told["watch"] == iphone.title and len(told["one of these, nobody knows which"]) == 3
+    assert explained(chat, pretend, iphone, 52_000)["watch"] == iphone.title
+
+
+def test_a_model_may_leave_out_what_they_did_not_say(chat, pretend, store):
+    """Models tend to leave out what would be null, and a provider refuses a call without a required input."""
+    watch = store.add_watch(described())
+    pretend.will(uses("explain_watch", watch=watch.id), says("Nothing yet."))
+
+    say(chat, "Why haven't I heard anything?")
+
+    assert json.loads(pretend.tool_results()[-1])["watch"] == watch.title
+    tools = {tool["function"]["name"]: tool["function"] for tool in pretend.requests[0]["tools"]}
+    not_strict = {name for name, about in tools.items() if not about["strict"]}
+    assert not_strict == {"explain_watch"}
+    assert tools["explain_watch"]["parameters"]["required"] == ["watch"]
+
+
+def test_only_a_general_question_gets_everything(chat, pretend, store):
+    """With other listings at hand, models gave the reason of one of those."""
+    watch = store.add_watch(described())
+    store.finish_check(store.take_next_check(), THREE)
+
+    for nothing in (None, "", "?"):
+        everything = explained(chat, pretend, watch, shop=nothing)
+        assert len(everything["turned down lately"]) == 2 and "the one they ask about" not in everything
+    assert "turned down lately" not in explained(chat, pretend, watch, 75_000)
+
+
+def test_an_event_without_a_price_is_not_said_to_have_lost_it(chat, pretend, store):
+    watch = store.add_watch(described())
+    ticket = listing(price=None, source="google", kind="event")
+    store.finish_check(store.take_next_check(), [Decision(ticket, True, "It's the concert.", "rules")])
+
+    [seen] = explained(chat, pretend, watch)["alerts sent lately"]
+    assert seen["price"] == "not known"
+
+
 def test_it_can_say_what_to_check_before_buying(chat, pretend, store):
     watch = store.add_watch(described())
     deal = Decision(listing(), True, "Cheaper than elsewhere.", "rules", "The warranty is only 6 months.")
     store.finish_check(store.take_next_check(), [deal])
-    pretend.will(uses("explain_watch", watch=watch.id), says("The warranty is short."))
+    pretend.will(look(watch), says("The warranty is short."))
     say(chat, "Is that one any good?")
 
-    [found] = json.loads(pretend.tool_results()[0])["listings judged lately"]
+    [found] = json.loads(pretend.tool_results()[0])["alerts sent lately"]
     assert found["check first"] == "The warranty is only 6 months."
 
 
@@ -225,11 +463,62 @@ def test_explaining_a_link_includes_its_price_history(chat, pretend, store):
     for price in (2_500_00, 1_800_00, 2_200_00):
         store.finish_check(store.take_next_check(), [], seen=listing(price=price, source="page"))
         store.check_now(watch.id)
-    pretend.will(uses("explain_watch", watch=watch.id), says("It was cheapest at ₹1,800."))
+    pretend.will(look(watch), says("It was cheapest at ₹1,800."))
     say(chat, "What's the lowest it's been?")
 
     history = json.loads(pretend.tool_results()[0])["price on this page"]
-    assert (history["lowest"], history["latest"], history["times checked"]) == ("₹1,800", "₹2,200", 3)
+    assert history == {
+        "when the watch began": "₹2,500",
+        "lowest so far": "₹1,800",
+        "at the last check": "₹2,200",
+        "times checked": 3,
+    }
+
+
+def test_an_explanation_has_what_each_big_shop_asks(chat, pretend, store):
+    watch = store.add_watch(described())
+    pages = [
+        listing(source="shop", seller=shop, price=price, available=stock, url=f"https://shop.example/{price}")
+        for shop, price, stock in [
+            ("Croma", 1_21_900_00, True), ("Croma", 1_19_900_00, True), ("Vijay Sales", 1_15_000_00, False)
+        ]
+    ]  # fmt: skip
+    store.finish_check(store.take_next_check(), [], pages=pages)
+
+    seen = explained(chat, pretend, watch)
+    assert seen["big shops ask"] == {"Croma": "₹1,19,900", "Vijay Sales": "₹1,15,000, sold out"}
+    assert seen["best price at big shops"]["at the last check"] == "₹1,19,900"
+
+
+def test_an_explanation_says_how_the_last_check_went(chat, pretend, store):
+    watch = store.add_watch(described())
+    due = store.take_next_check()
+    steps = [
+        {"about": about, "who": "", "says": says, "state": "done"}
+        for about, says in [
+            ("search", "Nothing at Croma"),
+            ("compare", "3 over your limit, 5 could fit"),
+            ("judge", "1 worth telling you, 4 turned down"),
+        ]
+    ]
+    store.finish_check(due, [], run=store.start_run(due), steps=steps, outcome="1 new deal")
+
+    last = explained(chat, pretend, watch)["last check"]
+    assert last == "3 over your limit, 5 could fit. 1 worth telling you, 4 turned down"
+
+
+def test_an_explanation_says_why_the_last_check_failed(chat, pretend, store):
+    watch = store.add_watch(described())
+    due = store.take_next_check()
+    store.fail_check(due, "The shops didn't answer.", store.start_run(due))
+
+    assert explained(chat, pretend, watch)["last check"] == "The shops didn't answer."
+
+
+def test_people_do_not_see_markdown(chat, pretend):
+    pretend.will(says("It was **₹4,199** at **Pay Easy**, 2 * 3 months."))
+
+    assert say(chat, "Why?")[1] == "It was ₹4,199 at Pay Easy, 2 * 3 months."
 
 
 # --- what it knows --------------------------------------------------------------
@@ -433,7 +722,7 @@ def test_explaining_an_event_without_a_price_yet(chat, pretend, store):
     watch = store.add_watch(linked(kind="event", target_price=None))
     seen = listing(price=None, available=False, source="page")
     store.finish_check(store.take_next_check(), [], seen=seen)
-    pretend.will(uses("explain_watch", watch=watch.id), says("No tickets yet."))
+    pretend.will(look(watch), says("No tickets yet."))
     say(chat, "Any tickets?")
 
     [result] = pretend.tool_results()

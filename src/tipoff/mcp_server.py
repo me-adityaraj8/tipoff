@@ -17,8 +17,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from tipoff.accounts import read_email
-from tipoff.chat import explanation, summary
-from tipoff.models import Problem, format_money, format_when
+from tipoff.chat import explanation, offer, summary
+from tipoff.models import Problem, format_when
 from tipoff.settings import Settings
 from tipoff.store import NO_DATABASE, Store
 
@@ -56,10 +56,12 @@ def build(store: Store) -> MCPServer:
         """Everything Tipoff is watching: the item, the price limit, the wishes and the last check."""
         return _told(lambda: {"watches": [summary(watch) for watch in store.list_watches()]})
 
-    def explain_watch(watch: int) -> str:
+    def explain_watch(watch: int, price: float | None = None, shop: str | None = None) -> str:
         """What one watch has found lately, its prices, and why listings were turned down. Use the number
-        from list_watches."""
-        return _told(lambda: explanation(store, watch))
+        from list_watches. If they mean one listing, pass on its price or its shop."""
+        return _told(
+            lambda: explanation(store, watch, price, shop) | {"watch": summary(store.get_watch(watch))}
+        )
 
     def recent_deals() -> str:
         """The latest deals that Tipoff sent an alert for, newest first, with the reason and the link."""
@@ -71,7 +73,8 @@ def build(store: Store) -> MCPServer:
                     "reason": item["reason"],
                     "check first": item["check_first"],
                     "turned down since": item["turned_down"],
-                    **_offer(item),
+                    **offer(item),
+                    "link": item["url"],
                 }
                 for alert in store.recent_alerts(MOST)
                 for item in alert["items"] or []
@@ -86,7 +89,8 @@ def build(store: Store) -> MCPServer:
                     "watch": item["watch_id"],
                     "judged": format_when(item["decided_at"]),
                     "reason": item["reason"],
-                    **_offer(item),
+                    **offer(item),
+                    "link": item["url"],
                 }
                 for item in store.turned_down(MOST)
             ]
@@ -105,16 +109,6 @@ def _told(answer: Callable[[], dict | list]) -> str:
         raise ToolError(str(problem)) from problem
     except psycopg.OperationalError as problem:
         raise ToolError(NO_DATABASE) from problem
-
-
-def _offer(item: dict) -> dict:
-    price = item["price"]  # Shopify lets apps keep prices and titles only for a while
-    return {
-        "title": item["title"] or "no longer kept",
-        "price": format_money(price, item["currency"]) if price else "no longer kept",
-        "shop": item["seller"],
-        "link": item["url"],
-    }
 
 
 def serve(settings: Settings) -> None:

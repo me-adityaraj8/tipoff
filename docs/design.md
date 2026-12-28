@@ -112,6 +112,7 @@ The tables state what each decision achieves, what it costs and when it should b
 | Each chat message starts a new agent run that receives the earlier conversation | Nothing is hidden, because the complete input of a run can be printed. Shop data does not accumulate in the chat, as Shopify's rules require | The agent may repeat a search | Answers often depend on details of an earlier search |
 | The chat asks for approval before it pauses or stops a watch, and in no other case | A watch that was paused by mistake would go unnoticed, because missing alerts are invisible. A new watch or limit is visible on the page | One more click is required | The chat gains actions that delete data or spend money. These would need approval as well |
 | A chat that waits for approval is saved as a LangGraph checkpoint in Tipoff's own database | A free host goes to sleep, so the answer often reaches another process. Only the final state is saved, without shop results, as Shopify's rules require | LangGraph's tables are separate and contain no information about users. A database trigger empties them together with Tipoff's own row | Many chats wait at once and the tables grow |
+| A question that asks why is answered from a lookup. Code recognises the question, requires the lookup and finds the listing by the price or the shop that the user named | The answer rests on the recorded reason or states that there is none. Models that had to find the listing themselves gave plausible reasons for one that Tipoff had never seen | Code recognises only a few words, such as "why" and "how come". Other wordings still depend on the instruction | Users ask for reasons in words that the code does not recognise |
 
 ### Accounts and access
 
@@ -138,6 +139,8 @@ Shopify allows applications to keep catalog prices for 10 minutes and titles for
 - deletes the saved price after 10 minutes and the title after 24 hours
 - compares prices in percentages and never saves the prices of other shops
 - shows photos only next to their own listing and never saves them
+
+One gap remains: a chat answer that quotes a price is kept as text until the user clears the chat.
 
 The guidelines also prohibit bulk collection. Tipoff sends a few small searches a day for each watch, which this project considers normal use. Shopify should be asked before Tipoff is run for many people.
 
@@ -202,7 +205,7 @@ The README reports the [results](../README.md#evaluation). They come from [`eval
 
 - **Fixed rules.** Checking the exact version and comparing prices with other shops raised the rules from 24 correct decisions to 28 of 36 and reduced the missed deals from three to none. The eight remaining false alerts can be avoided only by reading, for example when a price requires a trade-in, a size has sold out or a "new" phone has a battery at 91%.
 - **Single agent or team.** The multi-agent judge was scored one shopper at a time over the course of a day, to stay within the free limit, with the same code and listings throughout. The single agent already decides these listings correctly, so the planner, the researchers and the critic have nothing left to improve. Because the team also uses more than five times as many tokens, the single agent is the default.
-- **Chat agent.** [`evals/requests.toml`](../evals/requests.toml) contains 15 messages, each with the watches that should exist afterwards. The fixed rules cannot process them.
+- **Chat agent.** [`evals/requests.toml`](../evals/requests.toml) contains 21 messages, each with the watches that should exist afterwards. Six of them ask why something was not reported. Their answers must also give the recorded reason, admit when a listing was never seen or can no longer be identified, and cover every watch if the question names none. The fixed rules cannot process messages.
 - **Not covered.** Flights, hotels and events are not scored yet. Tests cover their rules with responses in the format that SerpApi documents.
 - **Made-up data.** The listings are fictional, because Shopify's rules restrict the use of its data for testing or improving AI. They were written together with the agent's instructions. A good score therefore shows that Tipoff handles the known traps, not every possible one.
 

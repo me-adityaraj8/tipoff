@@ -70,9 +70,14 @@ def test_it_lists_the_watches(store, server):
 def test_it_explains_why_a_watch_was_quiet(store, server):
     watch = store.add_watch(described())
     decide(store, Decision(listing(), False, "It looks like a case.", "rules"))
-    [judged] = told(server, "explain_watch", watch=watch.id)["listings judged lately"]
-    assert judged["alert sent"] is False
+    explained = told(server, "explain_watch", watch=watch.id)
+    [judged] = explained["turned down lately"]
     assert judged["reason"] == "It looks like a case."
+    assert (judged["price"], judged["shop"]) == ("₹95,000", "Example Shop")
+    assert explained["alerts sent lately"] == []
+    assert explained["watch"]["alert at"] == "₹1,00,000"
+    asked = told(server, "explain_watch", watch=watch.id, price=75_000)["the one they ask about"]
+    assert "no record" in asked
 
 
 def test_it_shows_recent_deals_and_what_was_turned_down(store, server):

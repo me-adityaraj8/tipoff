@@ -10,12 +10,13 @@ All the listings and messages are made up. Shopify doesn't allow its data to be 
 import argparse
 import html
 import json
+import re
 import sys
 import time
 import tomllib
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
@@ -242,6 +243,10 @@ class Request(Strict):
     have: list[tuple[str, int]] = []
     earlier: list[tuple[str, str]] = []
     shops: list[tuple[str, int]] = []
+    found: list[tuple[str, int, str, str]] = []
+    hours: int = 0
+    tells: list[str] = []
+    never: list[str] = []
 
 
 class ScratchStore(Store):
@@ -267,6 +272,12 @@ class ScratchStore(Store):
             conn.execute("DELETE FROM watches")
             conn.execute("DELETE FROM chat_messages")
 
+    def let_pass(self, hours: int) -> None:
+        """As if everything so far was judged hours ago. The prices of small shops are gone by then."""
+        with self.pool.connection() as conn:
+            conn.execute("UPDATE decisions SET decided_at = decided_at - %s * interval '1 hour'", [hours])
+        self.wipe_expired_details()
+
 
 def score_chat(requests: list[Request], ai: AI, store: ScratchStore) -> list[str | None]:
     """What went wrong with each message, or None if the right watches were there afterwards."""
@@ -277,6 +288,18 @@ def _mistake(request: Request, ai: AI, store: ScratchStore) -> str | None:
     store.start_over()
     for title, limit in request.have:
         store.add_watch(NewWatch(title=title, query=title, target_price=limit * 100))
+    if request.found:
+        judged = [
+            Decision(
+                replace(_listing(number, title, price), seller=shop),
+                not why,
+                why or "It passed every check.",
+                "rules",
+            )
+            for number, (title, price, shop, why) in enumerate(request.found, start=1)
+        ]
+        store.finish_check(store.take_next_check(), judged)
+        store.let_pass(request.hours)
     for asked, answered in request.earlier:
         store.save_chat_turn(asked, answered, [])
 
@@ -294,11 +317,22 @@ def _mistake(request: Request, ai: AI, store: ScratchStore) -> str | None:
 
     if request.asks and "?" not in last["answer"]:
         return "It should have asked a question."
+    answer = last["answer"]
+    if not all(_says(answer, one) for one in request.tells) or any(
+        _says(answer, one) for one in request.never
+    ):
+        return f"That isn't the recorded reason. It said: {answer}"
     watches = store.list_watches()
     all_there = all(any(expected.fits(watch) for watch in watches) for expected in request.then)
     if all_there and len(watches) == len(request.then):
         return None
     return f"Now watching: {'; '.join(map(_in_words, watches)) or 'nothing'}."
+
+
+def _says(answer: str, words: str) -> bool:
+    """Models like curly quotes and unusual hyphens and spaces. Those make no difference here."""
+    plain = answer.translate(str.maketrans("\u2019\u2011\u202f\u00a0", "'-  "))
+    return bool(re.search(words, plain, re.I))
 
 
 def _in_words(watch: Watch) -> str:

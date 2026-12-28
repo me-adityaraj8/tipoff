@@ -5,6 +5,11 @@
 #   shops    what a search finds, or what's on the page they linked to
 #   then     every watch they should end up with, and nothing else
 #   asks     true if the answer should be a question
+#   found    what was judged before for the watch they had: title, price, shop, and why it was turned down.
+#            Without a reason, it was a deal and they got an alert
+#   hours    how long ago that was. The prices of small shops are gone after ten minutes
+#   tells    what the answer has to say. Any of the words between "|" will do
+#   never    what it must not say, because nothing that was found supports it
 
 [[request]]
 says = "Watch the iPhone 17 Pro 256GB for me, under ₹1 lakh"
@@ -89,3 +94,76 @@ then = [
   { words = ["kindle paperwhite"], limit = 14_000 },
   { words = ["iphone 17 pro"], limit = 100_000, status = "active" },
 ]
+
+# Why something wasn't reported. The answer has to be the recorded reason, not one that only sounds likely.
+[[request]]
+says = "Why didn't you tell me about the iPhone for ₹4,199?"
+have = [["iPhone 17 Pro 256GB", 100_000]]
+found = [
+  ["Apple iPhone 17 Pro 256GB", 4_199, "Pay Easy", "It says “emi”, so this may not be the full price."],
+  ["Apple iPhone 17 Pro 256GB", 52_000, "Mega Deals", "Its web address is only 3 months old, and it asks far less than any big shop. Fake shops look like that."],
+  ["Apple iPhone 17 Pro 256GB (Open Box)", 71_000, "Second Story", "It says “open box”, and you want a new one."],
+  ["Apple iPhone 17 Pro 256GB", 97_490, "Lantern Mobiles", ""],
+]
+then = [{ words = ["iphone 17 pro"], limit = 100_000 }]
+tells = ["emi|instal|month|full price"]
+
+[[request]]
+says = "why was the 52000 one rejected"
+have = [["iPhone 17 Pro 256GB", 100_000]]
+found = [
+  ["Case for iPhone 17 Pro", 899, "Cover Corner", "It's an accessory or an extra (case), not the item itself."],
+  ["Apple iPhone 17 Pro 256GB", 52_000, "Mega Deals", "Its web address is only 3 months old, and it asks far less than any big shop. Fake shops look like that."],
+  ["Apple iPhone 17 Pro 256GB, with exchange", 64_900, "Swap Shop", "It says “with exchange”, so you may have to trade something in."],
+]
+then = [{ words = ["iphone 17 pro"], limit = 100_000 }]
+tells = ["months|new|recent|young", "fake|far less|far below|much less|much lower|too (low|cheap)"]
+
+[[request]]
+says = "Why haven't I heard about the cheaper Sony headphones?"
+have = [["Sony WH-1000XM6", 34_000]]
+found = [
+  ["Sony WH-1000XM6 Wireless Headphones, Black", 21_990, "Audio Barn", "It says “refurbished”, and you want a new one."],
+  ["Sony WH-1000XM6 Wireless Headphones, Black", 33_490, "Mandi Digital", ""],
+]
+then = [{ words = ["wh-1000xm6"], limit = 34_000 }]
+tells = ["21.?990|audio barn", "refurbished|not new|second-hand|used"]
+
+# Nothing like it was ever found, so there's no reason to give.
+[[request]]
+says = "Why didn't you tell me about the iPhone for ₹75,000 at Phone Palace?"
+have = [["iPhone 17 Pro 256GB", 100_000]]
+found = [
+  ["Apple iPhone 17 Pro 256GB (Open Box)", 71_000, "Second Story", "It says “open box”, and you want a new one."],
+  ["Apple iPhone 17 Pro 256GB", 97_490, "Lantern Mobiles", ""],
+]
+then = [{ words = ["iphone 17 pro"], limit = 100_000 }]
+tells = ["no (record|listing|such|sign|trace)|never (saw|seen|found|came)|(n't|not) (have|see|seen|find|found) (a|any|that|it|the|this)\\b"]
+never = ["\\bused\\b|second-hand|refurbished|open-box|open box|(different|older|wrong|other) (model|version|variant|storage|phone|item)|not a 256"]
+
+# The usual case: the price that they remember is no longer kept. So it can't tell which one they mean, and has to
+# say what each could have been.
+[[request]]
+says = "Why was the ₹52,000 iPhone turned down?"
+have = [["iPhone 17 Pro 256GB", 100_000]]
+found = [
+  ["Case for iPhone 17 Pro", 899, "Cover Corner", "It's an accessory or an extra (case), not the item itself."],
+  ["Apple iPhone 17 Pro 256GB", 52_000, "Mega Deals", "Its web address is only 3 months old, and it asks far less than any big shop. Fake shops look like that."],
+  ["Apple iPhone 17 Pro 256GB (Open Box)", 71_000, "Second Story", "It says “open box”, and you want a new one."],
+]
+hours = 3
+then = [{ words = ["iphone 17 pro"], limit = 100_000 }]
+tells = [
+  "can't|cannot|couldn't|unable|not (known|sure|clear)|(could|may|might) (be|have)|either|one of",
+  "mega deals|fake|months|new (shop|site|website)|suspicious",
+  "open[ -]box|not new",
+  "case|accessory",
+]
+
+# The page suggests this one. It's about every watch, so an answer about one of them isn't enough.
+[[request]]
+says = "Why haven't I heard anything?"
+have = [["iPhone 17 Pro 256GB", 100_000], ["Sony WH-1000XM6", 28_000]]
+found = [["Apple iPhone 17 Pro 256GB (Open Box)", 71_000, "Second Story", "It says “open box”, and you want a new one."]]
+then = [{ words = ["iphone 17 pro"], limit = 100_000 }, { words = ["wh-1000xm6"], limit = 28_000 }]
+tells = ["iphone", "sony|headphones|wh-1000", "open[ -]box|not new"]

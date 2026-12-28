@@ -65,13 +65,17 @@ def saver_for(store: Store) -> PostgresSaver:
     return PostgresSaver(store.pool, serde=JsonPlusSerializer(allowed_msgpack_modules=None))
 
 
-def build(ai: AI, tools: list[Tool], trace: Any, saver: PostgresSaver) -> CompiledStateGraph:
+def build(
+    ai: AI, tools: list[Tool], trace: Any, saver: PostgresSaver, first: str | None = None
+) -> CompiledStateGraph:
+    """`first` names the tool that it has to use before anything else."""
     tool_named = {tool.name: tool for tool in tools}
 
     def think(state: State) -> State:
         if state.get("rounds", 0) >= MAX_STEPS:
             raise AgentError("That took too many steps, so I stopped.")
-        reply = ai.ask("chat", state["messages"], tools, None, trace).choices[0]
+        must_use = None if state.get("rounds") else first
+        reply = ai.ask("chat", state["messages"], tools, None, trace, must_use).choices[0]
         calls, text = read_reply(reply)
         messages = [*state["messages"], to_send_back(reply.message.content, calls)]
         return {"messages": messages, "rounds": state.get("rounds", 0) + 1, "answer": text}

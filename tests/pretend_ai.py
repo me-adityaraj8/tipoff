@@ -112,18 +112,21 @@ class PretendAI:
             return "a fixed form of answer can't be streamed"
         schemas = {tool["function"]["name"]: tool["function"] for tool in body.get("tools", [])}
         called = set(schemas)
+        if (chosen := body.get("tool_choice")) and chosen["function"]["name"] not in called:
+            return "a tool that it must use has to be one that it has"
         if form := body.get("response_format"):
             schemas["the answer"] = form["json_schema"]
         for name, about in schemas.items():
             schema = about.get("parameters") or about.get("schema")
             if name in called and "$ref" in json.dumps(schema):
                 return f"{name} has a $ref. The model isn't shown what it points to, so it guesses"
-            if about.get("strict") is not True:
-                return f"{name} is not strict"
+            optional = set(schema["properties"]) - set(schema["required"])
+            if about.get("strict") is not (not optional) or (optional and name not in called):
+                return f"{name} is not strict, or only some of its inputs are required"
             for part in _objects(schema):
                 if part.get("additionalProperties") is not False:
                     return f"{name} allows other fields"
-                if set(part.get("required", [])) != set(part["properties"]):
+                if part is not schema and set(part.get("required", [])) != set(part["properties"]):
                     return f"{name} has optional fields"
                 if used := {k for p in part["properties"].values() for k in p} & NOT_IN_STRICT_SCHEMAS:
                     return f"{name} uses {used}"

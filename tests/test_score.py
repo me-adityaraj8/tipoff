@@ -228,6 +228,66 @@ def test_a_message_is_right_only_if_the_watches_are(asked, turns, right, pretend
     assert (mistake is None) == right, mistake
 
 
+@pytest.mark.parametrize(
+    ("answer", "tells", "right"),
+    [
+        ("It was only the lid.", "lid|cover", True),
+        ("It was second-hand, so I left it out.", "lid|cover", False),
+        ("I don’t have a record of that.", "don't have", True),  # the quotes that models like to use
+    ],
+)
+def test_an_answer_to_why_is_right_only_if_it_gives_the_reason(answer, tells, right, pretend, ai, scratch):
+    found = [("Pan lid", 300, "Cheap Shop", "It's a lid, not a pan."), ("Pan", 450, "Pan Shop", "")]
+    asked = request([{"words": ["pan"]}], have=[("Pan", 500)], found=found, tells=[tells])
+    pretend.will(says(answer))
+
+    [mistake] = score.score_chat([asked], ai, scratch)
+
+    assert (mistake is None) == right
+    if mistake:
+        assert answer in mistake  # so that a person can tell whether the scorer was too strict
+    [watch] = scratch.list_watches()
+    assert [
+        (d["seller"], d["price"], d["good"], d["reason"]) for d in scratch.recent_decisions(watch.id)
+    ] == [
+        ("Cheap Shop", 300_00, False, "It's a lid, not a pan."),
+        ("Pan Shop", 450_00, True, "It passed every check."),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("answer", "right"),
+    [
+        ("I have no record of that pan.", True),
+        ("I have no record of that pan. It may have been a used one.", False),
+    ],
+)
+def test_a_reason_that_nobody_recorded_is_a_mistake(answer, right, pretend, ai, scratch):
+    asked = request([{"words": ["pan"]}], have=[("Pan", 500)], tells=["no record"], never=["used"])
+    pretend.will(says(answer))
+
+    [mistake] = score.score_chat([asked], ai, scratch)
+
+    assert (mistake is None) == right
+
+
+def test_a_question_can_come_when_the_prices_are_gone(pretend, ai, scratch):
+    found = [("Pan lid", 300, "Cheap Shop", "It's a lid, not a pan.")]
+    asked = request([{"words": ["pan"]}], have=[("Pan", 500)], found=found, hours=3, tells=["lid"])
+    pretend.will(says("It was a lid."))
+
+    assert score.score_chat([asked], ai, scratch) == [None]
+    [judged] = scratch.recent_decisions(scratch.list_watches()[0].id)
+    assert (judged["title"], judged["price"]) == ("Pan lid", None)
+
+
+def test_every_message_that_asks_why_has_a_right_answer():
+    asking_why = [one for one in REQUESTS if one.found]
+    assert len(asking_why) >= 6
+    for one in asking_why:
+        assert one.tells and len(one.have) == len(one.then)  # asking changes nothing
+
+
 def test_a_linked_page_can_be_watched_for_any_drop(pretend, ai, scratch):
     lamp = next(r for r in REQUESTS if r.says.startswith("https://shop.example/lamp"))
     pretend.will(
@@ -325,17 +385,19 @@ def test_scoring_the_ai_from_start_to_finish(monkeypatch, capsys):
             str(len(answers)),
         ]
     assert f"{len(REQUESTS)} made-up messages, {sum(not r.then for r in REQUESTS)} understood" in output
-    by_team = 2 * len(pretend.asked_as("You plan"))  # and a judge. There's nothing to challenge
+    shoppers = len(pretend.asked_as("You plan"))  # facts settle everything for the others
+    by_team = 2 * shoppers  # a plan, and then a judge. There's nothing to challenge
     assert by_team > 10
-    assert f"The AI used {1200 * (24 + by_team):,} tokens." in output
-    assert len(pretend.requests) == 24 + by_team
+    everyone = shoppers + by_team + len(REQUESTS)  # one agent alone needs one request for each shopper
+    assert f"The AI used {1200 * everyone:,} tokens." in output
+    assert len(pretend.requests) == everyone
     assert f"openai/gpt-oss-120b, team: {1200 * by_team:,} tokens and" in output
     assert "too low" not in output
     assert {r["model"] for r in pretend.requests} == {"openai/gpt-oss-120b"}
     assert pretend.refused == []
 
-    assert "openai/gpt-oss-120b, team" not in (alone := shown("--part", "single"))
-    assert "made-up messages" not in alone
+    assert "openai/gpt-oss-120b, team" not in (single := shown("--part", "single"))
+    assert "made-up messages" not in single
     assert "too low" in shown("--limit", "5000")  # an unfinished score must not look like a bad one
 
     with psycopg.connect(database, autocommit=True) as conn:

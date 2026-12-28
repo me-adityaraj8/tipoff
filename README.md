@@ -131,6 +131,10 @@ The chat is a LangGraph graph ([`chat_graph.py`](src/tipoff/chat_graph.py)) that
 <sub>The chat agent waiting for approval</sub>
 </p>
 
+### Grounded explanations
+
+When a user asks why a listing was or was not reported, the chat agent has to look up the recorded reason before it answers. Code recognises the question, requires the lookup and finds the listing by the price or the shop that the user named. If no such listing was recorded, the agent is told so. Instructions alone were not sufficient: in tests, models skipped the lookup or gave a plausible reason for a listing that Tipoff had never seen.
+
 ### Model fallback
 
 The free limits on [Groq](https://groq.com) apply to each model separately. When gpt-oss-120b reaches its limit or is unavailable, gpt-oss-20b and then Qwen3.8 27B continue the same conversation. The main model returns as soon as the provider allows it. The multi-agent judge does not use the backup models.
@@ -163,7 +167,7 @@ The [evaluation set](evals/listings.toml) contains 36 made-up listings: 13 real 
 - **Method.** Each AI judge was scored once, on 27 December 2026. Results can vary slightly between runs.
 - **Cost.** The multi-agent judge used 88,551 tokens and the single judge 16,343. The one deal that the multi-agent judge missed is too little evidence to call it less accurate.
 - **Scope.** The listings were written by the project's author together with the agent's instructions. They show how Tipoff handles known traps, not how it performs on every real listing.
-- **Chat agent.** It handled 13 of 15 made-up messages correctly in its only full run, which predates the approval step. The cause of both failures has since been fixed, and the two messages pass when run on their own, one of them on a backup model.
+- **Chat agent.** It handled 13 of 15 made-up messages correctly in its only full run, which predates the approval step. The cause of both failures has since been fixed, and the two messages pass when run on their own, one of them on a backup model. Six further messages ask why something was not reported. They guided the development of the lookup and have not been scored in a full run yet.
 
 The rule-based part is free and needs no key. With `--ai` and a free key, the script also scores the AI judges and the chat agent. Both commands need the [development setup](#development).
 
