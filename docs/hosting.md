@@ -13,7 +13,7 @@ With an address but neither a password nor accounts, it refuses to start. A host
 
 ## For free
 
-The page runs on [Render](https://render.com), the database on [Neon](https://neon.com), and GitHub does the checks. It's asked to start a round every 30 minutes, but skips many of them, so a check can still be late. Render's free plan sleeps after 15 quiet minutes, and the next visitor can get a 502 error while it wakes up. The [front page](#a-front-page-that-never-sleeps) hides that. The checks don't need Render.
+The page runs on [Render](https://render.com), the database on [Neon](https://neon.com), and GitHub does the checks. It's asked to start a round every 30 minutes, but skips most of them, so checks can be many hours late. [A free timer](#check-on-time) fixes that. Render's free plan sleeps after 15 quiet minutes, and the next visitor can get a 502 error while it wakes up. The [front page](#a-front-page-that-never-sleeps) hides that. The checks don't need Render.
 
 1. **Neon:** make a project, near Singapore if you can, and copy its connection string. It's a password, so don't share it.
 2. **GitHub:** save it for the scheduled checks. This asks for it without showing it:
@@ -84,7 +84,16 @@ Then, on GitHub, open Settings, Pages, and choose "GitHub Actions" as the source
 gh workflow run front.yml
 ```
 
-A regular ping would also keep Render awake, but Tipoff then keeps the database awake too, and Neon's free hours run out before the month does.
+## Check on time
+
+Whenever the page is awake, it also does the checks that are due. So a timer that visits it does what GitHub's schedule doesn't do reliably. [cron-job.org](https://cron-job.org) is free:
+
+1. Make an account there, and a cronjob with the address of your page on Render.
+2. Choose a custom schedule: every 2nd hour, at minutes 11 and 14. As a crontab, that's `11,14 */2 * * *`.
+
+It takes two visits because Render needs about a minute to wake up, and the timer gives up after 30 seconds. The first visit wakes the page and usually fails. The second gets an answer. That matters because the timer switches itself off after more than 25 failures in a row.
+
+Don't visit much more often. Each time, Tipoff keeps the database awake for about 23 minutes, which comes to about 35 of Neon's 100 free hours a month. Every hour would take about 70, and a page that never sleeps more than there are. When they're used up, Tipoff stops until the next month.
 
 ## Let people sign up
 

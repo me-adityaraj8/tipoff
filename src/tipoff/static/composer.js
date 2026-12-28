@@ -123,13 +123,18 @@ export function clear() {
 // --- the chat --------------------------------------------------------------------
 
 function add(kind, text) {
-  const line = el("div", { class: kind }, kind.startsWith("step") && icon("check"), text);
+  const words = kind === "said-tipoff" ? withBold(text) : [text];
+  const line = el("div", { class: kind }, kind.startsWith("step") && icon("check"), ...words);
   $("conversation").hidden = false;
   $("examples").hidden = true;
   $("transcript").append(line);
   $("transcript").scrollTop = $("transcript").scrollHeight;
   return line;
 }
+
+/** The AI is asked for plain text, but some models still mark words as **bold**. */
+const withBold = (text) =>
+  text.split(/\*\*(\S(?:.*?\S)?)\*\*/).map((part, at) => (at % 2 ? el("strong", {}, part) : part)).filter(Boolean);
 
 async function showChat() {
   const [messages, waiting] = await Promise.all([api("GET", "/api/chat"), api("GET", "/api/chat/question")]);

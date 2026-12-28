@@ -79,7 +79,7 @@ Plain code decides whatever can be decided exactly: prices, limits, dates and st
 | **Postgres as the job queue** | Workers claim checks with `FOR UPDATE SKIP LOCKED` and a lock that runs out. If one crashes, another repeats the check. Decisions and their alert are saved in one transaction |
 | **Alerts that retry** | Each channel backs off on its own, so a Telegram outage doesn't delay or repeat an email |
 | **Accounts kept apart** | All of a person's data goes through `store.of(person)`, which only finds their rows |
-| **Hosted for free** | The page is on Render, the database on Neon, and GitHub Actions runs the checks, even while the page sleeps |
+| **Hosted for free** | The page is on Render, the database on Neon, and the checks run on GitHub Actions and whenever a free timer wakes the page |
 
 [The design notes](docs/design.md) explain the reasons, what each choice costs, and what happens when something breaks.
 
