@@ -71,7 +71,7 @@ Plain code decides whatever can be decided exactly: prices, limits, dates and st
 If the AI got a pause or a stop wrong, you'd miss deals without noticing. So the chat, a [LangGraph](https://langchain-ai.github.io/langgraph/) graph, stops there and asks you:
 
 ```mermaid
-flowchart LR
+flowchart TD
     message([Your message]) --> think[Think<br/>the AI picks its next step]
     think -->|answer| reply([Reply])
     think -->|tool| check{{Check<br/>does this need a yes?}}
